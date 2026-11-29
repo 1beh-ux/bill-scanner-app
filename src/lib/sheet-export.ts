@@ -16,13 +16,18 @@ import { detailsDocuments } from "@/lib/details-documents";
 import { currentConditions } from "@/lib/automation";
 import { requiredEventFields, templateRules } from "@/lib/portal-server";
 import { askedFields } from "@/lib/registration-fields";
+import { calcDeps, readCalcSpec } from "@/lib/field-calc";
+import { readProfileSections } from "@/lib/portal-rules";
 import { guardianSlotValues } from "@/lib/field-resolver";
 import { guardianSlots as clampSlots } from "@/lib/org-features";
 import { inputOptions, readGuardianSettings } from "@/lib/guardian-fields";
 
 export type ExportKind = "participants" | "bills";
 // used: worth exporting in this event (2026-11-27) -- a new export starts with these ticked.
-export type ExportColumn = { key: string; label: string; used?: boolean };
+// group (2026-11-29): the picker's section, as elsewhere -- basic / detailed / the organization's profile
+// sections / event / guardians / calculated / registration & documents; calc: "calculated from" for the hover.
+export type ExportColumn = { key: string; label: string; used?: boolean; group?: string; calc?: string };
+export type ExportGroup = { id: string; label: string };
 
 const DOC_TEXT = { received: "přijato", pending: "ke kontrole", rejected: "zamítnuto", none: "chybí" } as const;
 const BILL_COLUMNS: ExportColumn[] = [
@@ -45,7 +50,7 @@ const BILL_STATUS: Record<string, string> = { approved: "schváleno", auto_appro
 export async function availableColumns(eventId: string, kind: ExportKind): Promise<ExportColumn[]> {
   if (kind === "bills") return BILL_COLUMNS.map((c) => ({ ...c, used: true }));
   const [fields, docs, participants, event, eventFields, rules] = await Promise.all([
-    prisma.eventParticipantField.findMany({ where: { eventId, active: true, NOT: { fieldType: "image" } }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], select: { key: true, label: true, kind: true, computedType: true } }),
+    prisma.eventParticipantField.findMany({ where: { eventId, active: true, NOT: { fieldType: "image" } }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], select: { key: true, label: true, kind: true, computedType: true, fieldType: true, options: true } }),
     prisma.eventListItem.findMany({ where: { eventId, kind: "document", active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     prisma.participant.findMany({ where: { eventId }, select: { customFieldValues: true, _count: { select: { guardians: true } } } }),
     prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { organizationId: true, memberPriceCzk: true, nonMemberPriceCzk: true, priceRules: true, organization: { select: { guardianSlots: true, guardianProps: true } } } }),
@@ -65,32 +70,79 @@ export async function availableColumns(eventId: string, kind: ExportKind): Promi
         : f.kind === "computed"
           ? f.computedType === "contact_email" || (priced && (f.computedType === "effective_price" || f.computedType === "variable_symbol"))
           : asked.has(f.key) || filled.has(f.key);
+  const [templates, orgRow] = await Promise.all([
+    prisma.participantFieldTemplate.findMany({ where: { organizationId: event.organizationId }, select: { key: true, level: true, profileSection: true, section: true } }),
+    prisma.organization.findUniqueOrThrow({ where: { id: event.organizationId }, select: { portalProfileSections: true } }),
+  ]);
+  const sections = readProfileSections(orgRow.portalProfileSections);
+  const tpl = new Map(templates.map((t) => [t.key, t]));
+  const sectionLabel = new Map(sections.map((s) => [s.key, s.label]));
+  const labelOf = new Map(fields.map((f) => [f.key, f.label]));
+  const groupOf = (f: (typeof fields)[number]): string => {
+    if (f.kind === "computed" || f.fieldType === "calculated" || f.fieldType === "composite") return "calculated";
+    if (f.kind === "guardian") return "guardians";
+    if (f.kind === "builtin") return "basic";
+    const t = tpl.get(f.key);
+    if (!t) return "event";
+    if (t.section) return `s:${t.section}`;
+    if (t.profileSection && sectionLabel.has(t.profileSection)) return `s:${sectionLabel.get(t.profileSection)}`;
+    return t.level === "detailed" ? "detailed" : "basic";
+  };
+  const calcFrom = (f: (typeof fields)[number]) => {
+    const spec = readCalcSpec(f.fieldType, f.options);
+    return spec ? calcDeps(spec).map((k) => labelOf.get(k) ?? k).join(", ") : f.kind === "computed" ? "" : undefined;
+  };
   return [
-    { key: "status", label: "Přihláška", used: true },
-    { key: "complete", label: "Kompletní", used: true },
-    { key: "registeredAt", label: "Přihlášen(a)", used: true },
-    ...fields.map((f) => ({ key: `f:${f.key}`, label: f.label, used: used(f) })),
+    { key: "status", label: "Přihláška", used: true, group: "registration" },
+    { key: "complete", label: "Kompletní", used: true, group: "registration" },
+    { key: "registeredAt", label: "Přihlášen(a)", used: true, group: "registration" },
+    ...fields.map((f) => ({ key: `f:${f.key}`, label: f.label, used: used(f), group: groupOf(f), calc: calcFrom(f) })),
     // Every guardian (2026-11-29): Zástupce 1, 2, … -- name, e-mail, phone, relationship and the organization's own
     // guardian fields; ticked for every slot once the event has guardians at all.
     ...guardianColumns(event.organization, Math.max(0, ...participants.map((p) => p._count.guardians))),
-    ...docs.filter((d) => !(d.data as DocumentTypeData | null)?.staticAttachment).map((d) => ({ key: `doc:${d.id}`, label: documentDisplayName({ ...d, data: d.data as DocumentTypeData | null }), used: true })),
+    ...docs.filter((d) => !(d.data as DocumentTypeData | null)?.staticAttachment).map((d) => ({ key: `doc:${d.id}`, label: documentDisplayName({ ...d, data: d.data as DocumentTypeData | null }), used: true, group: "documents" })),
   ];
 }
+
+/** The picker's sections in their order (the ones with columns only); "s:<name>" = an own profile section. */
+export function exportGroups(cols: ExportColumn[]): ExportGroup[] {
+  const fixed: ExportGroup[] = [
+    { id: "registration", label: "Přihláška" },
+    { id: "basic", label: "Základní" },
+    { id: "detailed", label: "Podrobné" },
+  ];
+  const own = [...new Set(cols.map((c) => c.group).filter((g): g is string => !!g && g.startsWith("s:")))].map((id) => ({ id, label: id.slice(2) }));
+  const rest: ExportGroup[] = [
+    { id: "event", label: "Pole akce" },
+    { id: "guardians", label: "Zástupci" },
+    { id: "calculated", label: "Vypočtená" },
+    { id: "documents", label: "Dokumenty" },
+    { id: "bills", label: "Účtenky" },
+  ];
+  const has = new Set(cols.map((c) => c.group ?? "bills"));
+  return [...fixed, ...own, ...rest].filter((g) => has.has(g.id));
+}
+
+/** The sheet's header row: the export's own names (headers), else the column's. */
+export const headerOf = (c: ExportColumn, headers: unknown) => {
+  const h = headers && typeof headers === "object" ? (headers as Record<string, unknown>)[c.key] : undefined;
+  return typeof h === "string" && h.trim() ? h.trim() : c.label;
+};
 
 const GUARDIAN_PROP_LABELS: Record<string, string> = { name: "jméno", email: "e-mail", phone: "telefon", relation: "vztah" };
 function guardianColumns(org: { guardianSlots: number; guardianProps: unknown }, most: number): ExportColumn[] {
   const own = readGuardianSettings(org.guardianProps).fields;
   return Array.from({ length: clampSlots(org.guardianSlots) }, (_, i) => i + 1).flatMap((n) => [
     // Every slot the organization allows, so a second guardian filled in later is already in the sheet.
-    ...Object.entries(GUARDIAN_PROP_LABELS).map(([prop, l]) => ({ key: `g:guardian${n}_${prop}`, label: `Zástupce ${n} – ${l}`, used: most > 0 })),
-    ...own.map((f) => ({ key: `g:guardian${n}_${f.key}`, label: `Zástupce ${n} – ${f.label}`, used: most > 0 })),
+    ...Object.entries(GUARDIAN_PROP_LABELS).map(([prop, l]) => ({ key: `g:guardian${n}_${prop}`, label: `Zástupce ${n} – ${l}`, used: most > 0, group: "guardians" })),
+    ...own.map((f) => ({ key: `g:guardian${n}_${f.key}`, label: `Zástupce ${n} – ${f.label}`, used: most > 0, group: "guardians" })),
   ]);
 }
 
 const pick = (all: ExportColumn[], chosen: string[]) => (chosen.length ? chosen.map((k) => all.find((c) => c.key === k)).filter((c): c is ExportColumn => !!c) : all);
 const date = (d: Date | null) => (d ? d.toLocaleDateString("cs-CZ", { timeZone: "Europe/Prague" }) : "");
 
-async function participantRows(eventId: string, chosen: string[]): Promise<string[][]> {
+async function participantRows(eventId: string, chosen: string[], headers: unknown): Promise<string[][]> {
   const event = await withMembers(await prisma.event.findUniqueOrThrow({ where: { id: eventId } }));
   const [cols, fields, participants, conditions] = await Promise.all([
     availableColumns(eventId, "participants").then((all) => pick(all, chosen)),
@@ -103,7 +155,7 @@ async function participantRows(eventId: string, chosen: string[]): Promise<strin
   const org = await prisma.organization.findUniqueOrThrow({ where: { id: event.organizationId }, select: { guardianSlots: true, guardianProps: true } });
   const ownGuardian = readGuardianSettings(org.guardianProps).fields;
   return [
-    cols.map((c) => c.label),
+    cols.map((c) => headerOf(c, headers)),
     ...participants.map((p) => {
       const values = fieldTextValues({ ...p, customFieldValues: p.customFieldValues as Record<string, string> | null }, event, fields);
       const docs = [...p.documents, ...(fromProfile.get(p.id) ?? []), ...(fromDetails.get(p.id) ?? [])];
@@ -121,7 +173,7 @@ async function participantRows(eventId: string, chosen: string[]): Promise<strin
   ];
 }
 
-async function billRows(eventId: string, chosen: string[]): Promise<(string | number)[][]> {
+async function billRows(eventId: string, chosen: string[], headers: unknown): Promise<(string | number)[][]> {
   const cols = pick(BILL_COLUMNS, chosen);
   const bills = await prisma.bill.findMany({
     where: { eventId },
@@ -129,7 +181,7 @@ async function billRows(eventId: string, chosen: string[]): Promise<(string | nu
     include: { categories: { include: { eventCategory: { select: { name: true } } } }, payerAuthor: { select: { canonicalName: true } } },
   });
   return [
-    cols.map((c) => c.label),
+    cols.map((c) => headerOf(c, headers)),
     ...bills.map((b) =>
       cols.map((c) => {
         switch (c.key) {
@@ -157,7 +209,7 @@ export async function runSheetExport(id: string): Promise<{ ok: boolean; sheetId
   const x = await prisma.sheetExport.findUnique({ where: { id }, include: { event: true } });
   if (!x) return { ok: false, error: "not_found" };
   try {
-    const rows = x.kind === "bills" ? await billRows(x.eventId, x.columns) : await participantRows(x.eventId, x.columns);
+    const rows = x.kind === "bills" ? await billRows(x.eventId, x.columns, x.headers) : await participantRows(x.eventId, x.columns, x.headers);
     let sheetId = x.sheetId;
     if (sheetId) await writeManifestValues(x.eventId, sheetId, rows);
     else {

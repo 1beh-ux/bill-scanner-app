@@ -3168,6 +3168,8 @@ model SheetExport {
   kind       String
   sheetId    String?   @map("sheet_id")
   columns    String[]  @default([])
+  // 2026-11-29: own header per column key ({ "f:oddil": "Oddíl dítěte" }); missing = the field's name.
+  headers    Json?
   everyHours Int?      @map("every_hours")
   dailyAt    String?   @map("daily_at")
   conditions String[]  @default([])

@@ -6,15 +6,17 @@ import { conditionLabel, type AutomationView } from "@/components/events/Automat
 // Nastavení akce -> Připojení (2026-11-27, src/lib/sheet-export.ts): Google Sheets kept up to date from the app --
 // participants or bills, the chosen columns in order, on a schedule and/or when participants reach a condition.
 type T = (key: string, vars?: Record<string, string>) => string;
-type Column = { key: string; label: string; used?: boolean };
-type Export = { id: string; name: string; kind: "participants" | "bills"; sheetUrl: string | null; columns: string[]; everyHours: number | null; dailyAt: string | null; conditions: string[]; active: boolean; lastRunAt: string | null; lastError: string | null };
-type View = AutomationView & { exports: Export[]; columns: { participants: Column[]; bills: Column[] } };
-type Draft = { id?: string; name: string; kind: "participants" | "bills"; sheetUrl: string; columns: string[]; schedule: "none" | "hours" | "daily"; everyHours: number; dailyAt: string; conditions: string[]; active: boolean };
+type Column = { key: string; label: string; used?: boolean; group?: string; calc?: string };
+type Group = { id: string; label: string };
+type Export = { id: string; name: string; kind: "participants" | "bills"; sheetUrl: string | null; columns: string[]; headers?: Record<string, string> | null; everyHours: number | null; dailyAt: string | null; conditions: string[]; active: boolean; lastRunAt: string | null; lastError: string | null };
+type View = AutomationView & { exports: Export[]; columns: { participants: Column[]; bills: Column[] }; groups: { participants: Group[]; bills: Group[] } };
+// headers: own names in the sheet's header row (2026-11-29), by column key; the column stays tied to its field.
+type Draft = { id?: string; name: string; kind: "participants" | "bills"; sheetUrl: string; columns: string[]; headers: Record<string, string>; schedule: "none" | "hours" | "daily"; everyHours: number; dailyAt: string; conditions: string[]; active: boolean };
 
 const input = "rounded-lg border border-mist bg-paper px-2 py-1 text-[13px] text-ink";
 const btn = "rounded-lg border border-mist px-3 py-1 text-[13px] text-ink hover:bg-paper-2 disabled:opacity-50";
 const btnPrimary = "rounded-lg bg-ember px-3 py-1 text-[13px] font-medium text-white hover:bg-ember-hover disabled:opacity-50";
-const empty = (): Draft => ({ name: "", kind: "participants", sheetUrl: "", columns: [], schedule: "none", everyHours: 6, dailyAt: "06:00", conditions: [], active: true });
+const empty = (): Draft => ({ name: "", kind: "participants", sheetUrl: "", columns: [], headers: {}, schedule: "none", everyHours: 6, dailyAt: "06:00", conditions: [], active: true });
 
 export default function SheetExportsSettings({ eventId, t }: { eventId: string; t: T }) {
   const url = `/api/events/${eventId}/automation`;
@@ -25,6 +27,7 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
   // Drag & drop of columns: what is dragged (a chosen column, or one from the right) and where it would land.
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     fetch(url)
@@ -51,6 +54,17 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
   const all = draft ? data.columns[draft.kind] : [];
   const chosen = draft ? (draft.columns.length ? draft.columns : all.map((c) => c.key)) : [];
   const label = (k: string) => all.find((c) => c.key === k)?.label ?? k;
+  const colOf = (k: string) => all.find((c) => c.key === k);
+  // The calculated mark: "ƒ", hover = what it's calculated from.
+  const calcMark = (c?: Column) =>
+    c?.calc !== undefined && (
+      <span title={c.calc ? t("sheetExports.calcFrom", { from: c.calc }) : t("sheetExports.calcBuiltin")} className="cursor-help rounded bg-mist/60 px-1 text-[10.5px] text-ink-secondary">
+        ƒ
+      </span>
+    );
+  const q = search.trim().toLowerCase();
+  const rest = all.filter((c) => !chosen.includes(c.key) && (!q || c.label.toLowerCase().includes(q)));
+  const groups = draft ? data.groups[draft.kind] : [];
   // A new export / another kind starts with the columns used in this event (the rest stays on the right).
   const usedKeys = (kind: Draft["kind"]) => data.columns[kind].filter((c) => c.used).map((c) => c.key);
   const drop = (at: number) => {
@@ -73,7 +87,7 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
     setDraft({ ...draft, columns: next });
   };
   const edit = (x: Export) =>
-    setDraft({ id: x.id, name: x.name, kind: x.kind, sheetUrl: x.sheetUrl ?? "", columns: x.columns, schedule: x.everyHours ? "hours" : x.dailyAt ? "daily" : "none", everyHours: x.everyHours ?? 6, dailyAt: x.dailyAt ?? "06:00", conditions: x.conditions, active: x.active });
+    setDraft({ id: x.id, name: x.name, kind: x.kind, sheetUrl: x.sheetUrl ?? "", columns: x.columns, headers: x.headers ?? {}, schedule: x.everyHours ? "hours" : x.dailyAt ? "daily" : "none", everyHours: x.everyHours ?? 6, dailyAt: x.dailyAt ?? "06:00", conditions: x.conditions, active: x.active });
   const condOf = (key: string) => data.conditions.find((c) => c.key === key);
 
   return (
@@ -173,7 +187,16 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
                   >
                     <span aria-hidden className="text-ink-secondary">⠿</span>
                     <span className="w-5 text-right text-[11px] text-ink-secondary">{i + 1}.</span>
-                    <span className="flex-1">{label(k)}</span>
+                    {/* The header in the sheet: the field's name, or an own one (still the same field). */}
+                    <input
+                      value={draft.headers[k] ?? ""}
+                      placeholder={label(k)}
+                      title={t("sheetExports.headerHint", { field: label(k) })}
+                      onChange={(e) => setDraft({ ...draft, headers: { ...draft.headers, [k]: e.target.value } })}
+                      className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 text-[13px] text-ink placeholder:text-ink hover:border-mist focus:border-mist focus:outline-none"
+                    />
+                    {draft.headers[k]?.trim() && <span className="truncate text-[11px] text-ink-secondary" title={label(k)}>({label(k)})</span>}
+                    {calcMark(colOf(k))}
                     <button type="button" onClick={() => move(i, -1)} aria-label="↑" className="px-1 text-ink-secondary hover:text-ink">↑</button>
                     <button type="button" onClick={() => move(i, 1)} aria-label="↓" className="px-1 text-ink-secondary hover:text-ink">↓</button>
                     <button type="button" onClick={() => setDraft({ ...draft, columns: chosen.filter((x) => x !== k) })} aria-label="×" className="px-1 text-red-600">×</button>
@@ -183,19 +206,32 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
                 {dragKey && dropAt === chosen.length && <div className="my-0.5 h-7 rounded border-2 border-dashed border-ember bg-ember/10" />}
               </div>
               <div className="flex flex-col gap-0.5">
-                {all.filter((c) => !chosen.includes(c.key)).map((c) => (
-                  <button
-                    key={c.key}
-                    type="button"
-                    draggable
-                    onDragStart={() => setDragKey(c.key)}
-                    onDragEnd={() => (setDragKey(null), setDropAt(null))}
-                    onClick={() => setDraft({ ...draft, columns: [...chosen, c.key] })}
-                    className="cursor-grab rounded border border-dashed border-mist px-2 py-0.5 text-left text-ink-secondary hover:bg-paper"
-                  >
-                    + {c.label}
-                  </button>
-                ))}
+                <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("sheetExports.searchPlaceholder")} className={input + " mb-1"} />
+                {/* Grouped as elsewhere: basic, detailed, own sections, event, guardians, calculated, documents. */}
+                {groups.map((g) => {
+                  const items = rest.filter((c) => (c.group ?? "bills") === g.id);
+                  if (!items.length) return null;
+                  return (
+                    <div key={g.id} className="flex flex-col gap-0.5">
+                      <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-secondary">{t(`sheetExports.group.${g.id}`) === `sheetExports.group.${g.id}` ? g.label : t(`sheetExports.group.${g.id}`)}</p>
+                      {items.map((c) => (
+                        <button
+                          key={c.key}
+                          type="button"
+                          draggable
+                          onDragStart={() => setDragKey(c.key)}
+                          onDragEnd={() => (setDragKey(null), setDropAt(null))}
+                          onClick={() => setDraft({ ...draft, columns: [...chosen, c.key] })}
+                          className="flex cursor-grab items-center gap-1 rounded border border-dashed border-mist px-2 py-0.5 text-left text-ink-secondary hover:bg-paper"
+                        >
+                          <span className="flex-1">+ {c.label}</span>
+                          {calcMark(c)}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })}
+                {rest.length === 0 && <p className="text-[12px] text-ink-secondary">{q ? t("sheetExports.noMatch") : t("sheetExports.allChosen")}</p>}
               </div>
             </div>
           </div>
@@ -239,6 +275,7 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
                   kind: draft.kind,
                   sheetUrl: draft.sheetUrl,
                   columns: draft.columns,
+                  headers: draft.headers,
                   everyHours: draft.schedule === "hours" ? draft.everyHours : null,
                   dailyAt: draft.schedule === "daily" ? draft.dailyAt : null,
                   conditions: draft.conditions,

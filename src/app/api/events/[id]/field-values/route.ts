@@ -17,7 +17,7 @@ async function guard(req: NextRequest, eventId: string, fieldKey: unknown) {
   if (denied) return { error: denied };
   const field = typeof fieldKey === "string" ? await prisma.eventParticipantField.findFirst({ where: { eventId, key: fieldKey, kind: "custom", active: true } }) : null;
   // Only a stored answer (not composite / image) the user may see.
-  if (!field || field.fieldType === "composite" || field.fieldType === "image" || !(await allowedParticipantFieldKeys(user, eventId)).has(field.key)) {
+  if (!field || field.fieldType === "composite" || field.fieldType === "calculated" || field.kind === "computed" || field.fieldType === "image" || !(await allowedParticipantFieldKeys(user, eventId)).has(field.key)) {
     return { error: NextResponse.json({ error: "not_found" }, { status: 404 }) };
   }
   return { field };

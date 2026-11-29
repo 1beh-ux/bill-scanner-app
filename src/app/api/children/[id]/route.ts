@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { profileCalculated } from "@/lib/calculated-display";
 import { ALLERGEN_CODES, cleanCodes } from "@/lib/kitchen/allergens";
 import { dietCodesOf } from "@/lib/kitchen/server";
 import { categoryFor, readPriceRules } from "@/lib/price-rules";
@@ -63,6 +64,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return { ...p, event, category: rules ? (categoryFor(rules, priceCategory, child.isAdult)?.label ?? null) : null };
     }),
     values: profileValues(child),
+    // Calculated organization fields (2026-11-29): value + what from, shown read-only.
+    calculated: profileCalculated(templates, child),
     fields: templates.map((t) => ({ key: t.key, label: t.label, fieldType: t.fieldType, options: optionsFor(t, child.isAdult), active: t.active, portalAccess: t.portalAccess, audience: t.audience, level: t.level })),
     pendingChanges: changes.map((c) => ({ ...c, childName: child.name, fieldLabel: labels[c.fieldKey] ?? c.fieldKey })),
     portalUrl: portalToken ? await portalUrl(portalToken) : null,

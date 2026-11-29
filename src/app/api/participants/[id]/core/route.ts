@@ -4,7 +4,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { requireAnyModuleAccess, allowedParticipantFieldKeys } from "@/lib/module-access";
 import { deleteParticipantCascade } from "@/lib/participant-delete";
 import { fullNameFrom } from "@/lib/participant-name";
-import { confirmedMembershipKey, effectivePriceCzk } from "@/lib/document-variables";
+import { confirmedMembershipKey, effectivePriceCzk, fieldTextValues } from "@/lib/document-variables";
+import { isCalculatedField, participantCalculated } from "@/lib/calculated-display";
 import { allowedCategories, readPriceRules } from "@/lib/price-rules";
 import { linkChildrenIfConnected, membershipYearOf, withMembers } from "@/lib/children";
 
@@ -81,6 +82,14 @@ export async function GET(
       };
     }
   }
+  // Calculated fields (2026-11-29): shown read-only with their value, the same as documents compute it.
+  const fields = await prisma.eventParticipantField.findMany({ where: { eventId: participant.eventId, active: true } });
+  let calculated = {};
+  if (fields.some((f) => isCalculatedField(f) && allowedKeys.has(f.key))) {
+    const full = await prisma.participant.findUniqueOrThrow({ where: { id }, include: { guardians: true } });
+    const values = fieldTextValues({ ...full, customFieldValues: full.customFieldValues as Record<string, string> | null }, await withMembers(rawEvent), fields);
+    calculated = Object.fromEntries(Object.entries(participantCalculated(fields, values)).filter(([k]) => allowedKeys.has(k)));
+  }
   const { child: _child, ...rest } = participant;
   void _child;
   const scoped = {
@@ -94,6 +103,7 @@ export async function GET(
       )
     ),
     confirmedMembership,
+    calculated,
   };
 
   return NextResponse.json(scoped);

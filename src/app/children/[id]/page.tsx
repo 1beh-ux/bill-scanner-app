@@ -1,4 +1,5 @@
 "use client";
+import CalcValue from "@/components/fields/CalcValue";
 import AdultFoodCard from "@/components/adults/AdultFoodCard";
 
 import { Fragment, use, useEffect, useState } from "react";
@@ -37,6 +38,8 @@ type Detail = {
   authors?: { id: string; canonicalName: string }[];
   vehicles?: { id: string; label: string }[];
   values: Record<string, string>;
+  // Calculated organization fields (2026-11-29): shown read-only, never saved.
+  calculated?: Record<string, { value: string; kind: string; from: string }>;
   fields: Field[];
   guardians: { name: string | null; email: string; relationship: string | null; phone: string | null; receivesCommunications: boolean; extra?: Record<string, string> | null }[];
   participants: {
@@ -255,7 +258,11 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
             {data.fields
               .filter((f) => f.level !== "detailed" && shownField(f))
               .map((f) => (
-                <ProfileInput key={f.key} field={f} value={values[f.key] ?? ""} onChange={(v) => setValue(f.key, v)} badge={accessBadge(f.portalAccess)} />
+                data.calculated?.[f.key] ? (
+                  <CalcValue key={f.key} label={f.label} value={data.calculated[f.key].value} info={data.calculated[f.key]} t={t} />
+                ) : (
+                  <ProfileInput key={f.key} field={f} value={values[f.key] ?? ""} onChange={(v) => setValue(f.key, v)} badge={accessBadge(f.portalAccess)} />
+                )
               ))}
             {data.fields.some((f) => f.level === "detailed" && shownField(f)) && (
               <>
@@ -266,7 +273,11 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
             {data.fields
               .filter((f) => f.level === "detailed" && shownField(f))
               .map((f) => (
-                <ProfileInput key={f.key} field={f} value={values[f.key] ?? ""} onChange={(v) => setValue(f.key, v)} badge={accessBadge(f.portalAccess)} />
+                data.calculated?.[f.key] ? (
+                  <CalcValue key={f.key} label={f.label} value={data.calculated[f.key].value} info={data.calculated[f.key]} t={t} />
+                ) : (
+                  <ProfileInput key={f.key} field={f} value={values[f.key] ?? ""} onChange={(v) => setValue(f.key, v)} badge={accessBadge(f.portalAccess)} />
+                )
               ))}
             <div>
               <button onClick={saveProfile} disabled={saving} className={btnPrimary}>

@@ -1,5 +1,7 @@
 "use client";
 
+import { CalcMark } from "@/components/fields/CalcValue";
+import { calcSource, isCalculatedField } from "@/lib/calculated-display";
 import FieldInfo from "@/components/fields/FieldInfo";
 import { useEffect, useMemo, useState, use } from "react";
 import { useRouter } from "next/navigation";
@@ -521,7 +523,7 @@ export default function EventParticipantsPage({
                 <th className="p-2 text-[12px] font-medium text-ink-secondary">{table.header("documents", t("participantsPage.colDocuments"))}</th>
                 <th className="p-2 text-[12px] font-medium text-ink-secondary">{table.header("email", t("participantsPage.contactEmailLabel"))}</th>
                 {activeColumns.map((f) => (
-                  <th key={f.id} className="p-2 text-[12px] font-medium text-ink-secondary">{table.header(`f:${f.key}`, f.label)}<FieldInfo eventId={id} fieldKey={f.key} /></th>
+                  <th key={f.id} className="p-2 text-[12px] font-medium text-ink-secondary">{table.header(`f:${f.key}`, f.label)}{isCalculatedField(f) && <CalcMark info={calcSource(f, fields)} t={t} />}<FieldInfo eventId={id} fieldKey={f.key} /></th>
                 ))}
                 <th className="p-2"></th>
               </tr>

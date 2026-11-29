@@ -1,4 +1,5 @@
 "use client";
+import CalcValue from "@/components/fields/CalcValue";
 import ParentQuestions from "@/components/health/ParentQuestions";
 
 import { Fragment, use, useEffect, useMemo, useState } from "react";
@@ -53,6 +54,8 @@ type DocStatus = {
 };
 type Core = {
   id: string;
+  // Calculated fields (2026-11-29): value + what from, read-only.
+  calculated?: Record<string, { value: string; kind: string; from: string }>;
   name: string;
   firstName: string | null;
   lastName: string | null;
@@ -606,6 +609,9 @@ export default function ParticipantDetailPage({ params }: { params: Promise<{ id
                 </p>
               );
             }
+            // Calculated (2026-11-29): the value, read-only, marked; never in the saved values.
+            const calc = core?.calculated?.[f.key];
+            if (calc) return <CalcValue key={f.id} label={f.label} value={calc.value} info={calc} t={t} />;
             return <FieldInput key={f.id} field={f} value={values[f.key] ?? ""} onChange={(v) => setValues((p) => ({ ...p, [f.key]: v }))} />;
           })}
       </section>

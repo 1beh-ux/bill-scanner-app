@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { calcSource, profileCalculated } from "@/lib/calculated-display";
 import { createAdult } from "@/lib/adults-server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest) {
   }
 
   const eventSelect = { select: { id: true, name: true, startDate: true, kind: true, membershipYear: true } };
-  const [children, unlinked, pending, labels, columns] = await Promise.all([
+  const [children, unlinked, pending, labels, allTemplates] = await Promise.all([
     prisma.child.findMany({
       where: { organizationId },
       orderBy: [{ lastName: "asc" }, { name: "asc" }],
@@ -37,6 +38,8 @@ export async function GET(req: NextRequest) {
       select: {
         id: true,
         name: true,
+        firstName: true,
+        lastName: true,
         dateOfBirth: true,
         isAdult: true,
         external: true,
@@ -61,8 +64,12 @@ export async function GET(req: NextRequest) {
     }),
     profileFieldLabels(organizationId),
     // Šablony -> Účastníci -> "Ve seznamu Členů" (2026-10-27), in the parents' order.
-    prisma.participantFieldTemplate.findMany({ where: { organizationId, active: true, memberListColumn: true }, orderBy: [{ portalSortOrder: { sort: "asc", nulls: "last" } }, { label: "asc" }], select: { key: true, label: true } }),
+    prisma.participantFieldTemplate.findMany({ where: { organizationId, active: true }, orderBy: [{ portalSortOrder: { sort: "asc", nulls: "last" } }, { label: "asc" }], select: { key: true, label: true, fieldType: true, options: true, memberListColumn: true } }),
   ]);
+  // Calculated columns (2026-11-29) are calculated per person; calc = what from, for the header's mark.
+  const columnTemplates = allTemplates.filter((t) => t.memberListColumn);
+  const calcColumns = columnTemplates.filter((t) => t.fieldType === "calculated");
+  const columns = columnTemplates.map((t) => ({ key: t.key, label: t.label, ...(t.fieldType === "calculated" && { calc: calcSource(t, allTemplates) }) }));
 
   const byName = new Map<string, string[]>();
   for (const c of children) {
@@ -74,7 +81,10 @@ export async function GET(req: NextRequest) {
     columns,
     children: children.map(({ portalToken, family, fieldValues, ...c }) => ({
       ...c,
-      columns: Object.fromEntries(columns.map((col) => [col.key, String((fieldValues as Record<string, unknown> | null)?.[col.key] ?? "")])),
+      columns: {
+        ...Object.fromEntries(columns.map((col) => [col.key, String((fieldValues as Record<string, unknown> | null)?.[col.key] ?? "")])),
+        ...(calcColumns.length > 0 && Object.fromEntries(Object.entries(profileCalculated(allTemplates, { ...c, fieldValues })).filter(([k]) => calcColumns.some((t) => t.key === k)).map(([k, v]) => [k, v.value]))),
+      },
       family: family && { name: family.name },
       hasPortalLink: !!portalToken,
       hasLink: family ? !!family.portalToken : !!portalToken,

@@ -1,5 +1,6 @@
 "use client";
 
+import { CalcMark } from "@/components/fields/CalcValue";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,7 +30,7 @@ type ChildRow = {
   columns: Record<string, string>;
 };
 type UnlinkedRow = { id: string; name: string; dateOfBirth: string | null; event: EventRef };
-type Data = { columns: { key: string; label: string }[]; children: ChildRow[]; unlinked: UnlinkedRow[]; duplicates: string[][]; pendingChanges: PendingChange[] };
+type Data = { columns: { key: string; label: string; calc?: { kind: string; from: string } }[]; children: ChildRow[]; unlinked: UnlinkedRow[]; duplicates: string[][]; pendingChanges: PendingChange[] };
 
 const inputClassSm =
   "rounded-lg border border-mist bg-paper-2 px-2.5 py-1.5 text-[13px] text-ink focus:outline-none focus:ring-1 focus:ring-ember";
@@ -381,7 +382,7 @@ export default function ChildrenPage() {
                       <th className="p-2 text-[12px] font-medium text-ink-secondary">{t("common.name")}</th>
                       <th className="p-2 text-[12px] font-medium text-ink-secondary">{t("children.colBirth")}</th>
                       {data.columns.map((col) => (
-                        <th key={col.key} className="p-2 text-[12px] font-medium text-ink-secondary">{col.label}</th>
+                        <th key={col.key} className="p-2 text-[12px] font-medium text-ink-secondary">{col.label}{col.calc && <CalcMark info={col.calc} t={t} />}</th>
                       ))}
                       <th className="p-2 text-[12px] font-medium text-ink-secondary">{t("children.colEvents")}</th>
                       <th className="p-2 text-[12px] font-medium text-ink-secondary">{t("childProfile.colPortal")}</th>

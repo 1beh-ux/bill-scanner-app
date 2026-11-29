@@ -4,7 +4,7 @@
 //   POST { action, ... }:
 //     addRule {condition, purposeKey, sendToExisting?} | setRule {id, active} | deleteRule {id}
 //     saveCc {ccRule: {fieldKey, map, noticeSubject, noticeBody} | null} | setEmailCc {purposeKey, mode: "copy"|"notice"|null}
-//     saveExport {id?, name, kind, sheetUrl?, columns, everyHours?, dailyAt?, conditions, active} | deleteExport {id} | runExport {id}
+//     saveExport {id?, name, kind, sheetUrl?, columns, headers?, everyHours?, dailyAt?, conditions, active} | deleteExport {id} | runExport {id}
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
@@ -13,7 +13,7 @@ import { requireAnyModuleAccess } from "@/lib/module-access";
 import { customTemplatesOf } from "@/lib/custom-email-templates";
 import { BASE_CONDITIONS, baselineMarks, docCondition } from "@/lib/automation";
 import { readCcRule, readEmailCc } from "@/lib/email-cc";
-import { availableColumns, runSheetExport } from "@/lib/sheet-export";
+import { availableColumns, exportGroups, runSheetExport } from "@/lib/sheet-export";
 import { documentDisplayName, type DocumentTypeData } from "@/lib/mail-reply-template";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -51,6 +51,7 @@ async function view(eventId: string) {
     selectFields: selectFields.map((f) => ({ key: f.key, label: f.label, options: Array.isArray(f.options) ? f.options.filter((o): o is string => typeof o === "string") : [] })),
     exports: exports.map((x) => ({ ...x, sheetUrl: x.sheetId ? `https://docs.google.com/spreadsheets/d/${x.sheetId}` : null })),
     columns: { participants: participantColumns, bills: billColumns },
+    groups: { participants: exportGroups(participantColumns), bills: exportGroups(billColumns) },
   };
 }
 
@@ -115,7 +116,10 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       const everyHours = typeof b.everyHours === "number" && b.everyHours >= 1 && b.everyHours <= 168 ? Math.round(b.everyHours) : null;
       const dailyAt = typeof b.dailyAt === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(b.dailyAt) ? b.dailyAt : null;
       const sheetId = str(b.sheetUrl, 300).match(/[-\w]{25,}/)?.[0] ?? null;
-      const data = { name, kind, columns, conditions, everyHours, dailyAt, active: b.active !== false, ...(b.sheetUrl !== undefined && { sheetId }) };
+      // Own header names (2026-11-29): only for chosen columns, trimmed; none = the fields' names.
+      const rawHeaders = (b.headers && typeof b.headers === "object" ? b.headers : {}) as Record<string, unknown>;
+      const headers = Object.fromEntries(columns.map((c) => [c, typeof rawHeaders[c] === "string" ? (rawHeaders[c] as string).trim().slice(0, 100) : ""]).filter(([, h]) => h));
+      const data = { name, kind, columns, headers: Object.keys(headers).length ? headers : Prisma.DbNull, conditions, everyHours, dailyAt, active: b.active !== false, ...(b.sheetUrl !== undefined && { sheetId }) };
       if (typeof b.id === "string") await prisma.sheetExport.updateMany({ where: { id: b.id, eventId }, data });
       else await prisma.sheetExport.create({ data: { eventId, ...data } });
       break;
