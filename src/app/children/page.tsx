@@ -1,5 +1,6 @@
 "use client";
 
+import { toBoolean } from "@/lib/participant-fields";
 import { CalcMark } from "@/components/fields/CalcValue";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -28,9 +29,14 @@ type ChildRow = {
   participants: { id: string; registrationStatus: "pending" | "accepted"; event: EventRef }[];
   // The values of the "Ve seznamu Členů" fields (Data.columns).
   columns: Record<string, string>;
+  // "+ Filtr podle pole" (2026-11-29): choice fields' values, other fields "1" when filled.
+  filterValues?: Record<string, string>;
 };
+type FilterField = { key: string; label: string; fieldType: string; options: string[] | null };
+// One field filter: equals a value (choice / yes-no), or filled / empty. Several = all must hold.
+type FieldFilter = { key: string; op: "eq" | "filled" | "empty"; value?: string };
 type UnlinkedRow = { id: string; name: string; dateOfBirth: string | null; event: EventRef };
-type Data = { columns: { key: string; label: string; calc?: { kind: string; from: string } }[]; children: ChildRow[]; unlinked: UnlinkedRow[]; duplicates: string[][]; pendingChanges: PendingChange[] };
+type Data = { filterFields?: FilterField[]; columns: { key: string; label: string; calc?: { kind: string; from: string } }[]; children: ChildRow[]; unlinked: UnlinkedRow[]; duplicates: string[][]; pendingChanges: PendingChange[] };
 
 const inputClassSm =
   "rounded-lg border border-mist bg-paper-2 px-2.5 py-1.5 text-[13px] text-ink focus:outline-none focus:ring-1 focus:ring-ember";
@@ -64,6 +70,22 @@ export default function ChildrenPage() {
   const [familyFilter, setFamilyFilter] = useState<"" | "yes" | "no">("");
   // Slice 8 #2: the default list hides nobody; inactive people just get a badge.
   const [activeFilter, setActiveFilter] = useState<"" | "active" | "inactive">("");
+  // Field filters, remembered per browser (a convenience; nothing breaks without storage).
+  const [fieldFilters, setFieldFiltersState] = useState<FieldFilter[]>([]);
+  const [addingFilter, setAddingFilter] = useState<string>("");
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("lide:fieldFilters") ?? "[]");
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (Array.isArray(v)) setFieldFiltersState(v.filter((f) => f && typeof f.key === "string"));
+    } catch {}
+  }, []);
+  const setFieldFilters = (next: FieldFilter[]) => {
+    setFieldFiltersState(next);
+    try {
+      localStorage.setItem("lide:fieldFilters", JSON.stringify(next));
+    } catch {}
+  };
 
   useEffect(() => {
     if (roleLoaded && role !== "admin") router.replace("/events");
@@ -148,6 +170,23 @@ export default function ChildrenPage() {
   }
 
   const byId = useMemo(() => new Map((data?.children ?? []).map((c) => [c.id, c])), [data]);
+  const filterFieldOf = (key: string) => data?.filterFields?.find((f) => f.key === key);
+  const isYesNo = (key: string) => ["boolean", "consent"].includes(filterFieldOf(key)?.fieldType ?? "");
+  // The value choices of a field: Ano / Ne, its options (or the values people have), filled / empty.
+  const choicesOf = (key: string): { label: string; filter: FieldFilter }[] => {
+    const f = filterFieldOf(key);
+    if (!f) return [];
+    const values = isYesNo(key)
+      ? [{ label: t("common.yes"), filter: { key, op: "eq" as const, value: "true" } }, { label: t("common.no"), filter: { key, op: "eq" as const, value: "false" } }]
+      : ["select", "multi"].includes(f.fieldType)
+        ? [...new Set([...(f.options ?? []), ...(data?.children ?? []).map((c) => c.filterValues?.[key] ?? "").filter(Boolean)])].map((v) => ({ label: v, filter: { key, op: "eq" as const, value: v } }))
+        : [];
+    return [...values, { label: t("people.fieldFilled"), filter: { key, op: "filled" } }, { label: t("people.fieldEmpty"), filter: { key, op: "empty" } }];
+  };
+  const filterLabel = (f: FieldFilter) => {
+    const field = filterFieldOf(f.key)?.label ?? f.key;
+    return f.op === "filled" ? `${field}: ${t("people.fieldFilled")}` : f.op === "empty" ? `${field}: ${t("people.fieldEmpty")}` : `${field} = ${isYesNo(f.key) ? (f.value === "true" ? t("common.yes") : t("common.no")) : f.value}`;
+  };
   const q = fold(query.trim());
   const match = (name: string) => !q || fold(name).includes(q);
   const yesNo = (filter: "" | "yes" | "no", value: boolean) => !filter || value === (filter === "yes");
@@ -160,7 +199,13 @@ export default function ChildrenPage() {
       (!eventId || (eventId === NO_EVENTS ? c.participants.length === 0 : c.participants.some((p) => p.event.id === eventId))) &&
       yesNo(linkFilter, c.hasLink) &&
       yesNo(familyFilter, !!c.familyId) &&
-      (!activeFilter || !c.leftAt === (activeFilter === "active"))
+      (!activeFilter || !c.leftAt === (activeFilter === "active")) &&
+      fieldFilters.every((f) => {
+        const v = c.filterValues?.[f.key] ?? "";
+        if (f.op === "filled") return !!v;
+        if (f.op === "empty") return !v;
+        return isYesNo(f.key) ? (toBoolean(v, null) === "true") === (f.value === "true") : v === f.value;
+      })
   );
   // Filter choices from the people's own registrations.
   const allEvents = [...new Map((data?.children ?? []).flatMap((c) => c.participants.map((p) => [p.event.id, p.event] as const))).values()].sort((a, b) => b.startDate.localeCompare(a.startDate));
@@ -275,6 +320,46 @@ export default function ChildrenPage() {
           <option value="active">{t("people.active")}</option>
           <option value="inactive">{t("people.inactive")}</option>
         </select>
+        {/* Field filters (2026-11-29): chips; all must hold. */}
+        {fieldFilters.map((f, i) => (
+          <span key={`${f.key}-${i}`} className="inline-flex items-center gap-1 rounded-full bg-ember/15 px-2.5 py-1 text-[12.5px] font-medium text-ink">
+            {filterLabel(f)}
+            <button type="button" aria-label={t("people.removeFilter")} onClick={() => setFieldFilters(fieldFilters.filter((_, j) => j !== i))} className="px-0.5 text-ink-secondary hover:text-ink">
+              ×
+            </button>
+          </span>
+        ))}
+        {data?.filterFields && data.filterFields.length > 0 && (
+          <span className="inline-flex items-center gap-1">
+            <select value={addingFilter} onChange={(e) => setAddingFilter(e.target.value)} aria-label={t("people.addFieldFilter")} className={inputClassSm}>
+              <option value="">+ {t("people.addFieldFilter")}</option>
+              {data.filterFields.map((f) => (
+                <option key={f.key} value={f.key}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+            {addingFilter && (
+              <select
+                value=""
+                aria-label={t("people.fieldFilterValue")}
+                onChange={(e) => {
+                  const c = choicesOf(addingFilter)[Number(e.target.value)];
+                  if (c) setFieldFilters([...fieldFilters, c.filter]);
+                  setAddingFilter("");
+                }}
+                className={inputClassSm}
+              >
+                <option value="">{t("people.fieldFilterValue")}</option>
+                {choicesOf(addingFilter).map((c, i) => (
+                  <option key={i} value={i}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </span>
+        )}
       </div>
       {message && <p className="mb-4 text-[13px] text-ink">{message}</p>}
 

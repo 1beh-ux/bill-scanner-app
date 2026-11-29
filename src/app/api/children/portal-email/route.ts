@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getOrCreateOrgEmailTemplate } from "@/lib/email-template";
 import { prisma } from "@/lib/prisma";
-import { PORTAL_INVITATION_PURPOSE_KEY, PORTAL_LINK_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
+import { CUSTOM_PURPOSE_PREFIX, PORTAL_INVITATION_PURPOSE_KEY, PORTAL_LINK_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
 import { FAMILY_TARGET_PREFIX, loadTarget, orgSenderEmail, previewPortalEmail, sendPortalLinks } from "@/lib/portal-email";
 import { getActingOrgId, isOrgAdmin, notFound } from "@/lib/org-scope";
 
@@ -19,9 +19,16 @@ export async function POST(req: NextRequest) {
   if (!isOrgAdmin(user)) return NextResponse.json({ error: "admin_only" }, { status: 403 });
   const body = await req.json();
   const childIds: string[] = Array.isArray(body.childIds) ? body.childIds.filter((x: unknown): x is string => typeof x === "string").slice(0, 2000) : [];
-  const purposeKey = body.purposeKey === PORTAL_INVITATION_PURPOSE_KEY ? PORTAL_INVITATION_PURPOSE_KEY : PORTAL_LINK_PURPOSE_KEY;
   // Every target (person or "family:<id>") must be the acting organization's.
   const organizationId = await getActingOrgId(user);
+  // The organization's own templates can be sent from Lidé too (2026-11-29), e.g. to "Člen rady PS 2027 = Ano".
+  const customTemplates = await prisma.emailTemplate.findMany({ where: { organizationId, purposeKey: { startsWith: CUSTOM_PURPOSE_PREFIX } }, select: { purposeKey: true, name: true }, orderBy: { name: "asc" } });
+  const purposeKey =
+    body.purposeKey === PORTAL_INVITATION_PURPOSE_KEY
+      ? PORTAL_INVITATION_PURPOSE_KEY
+      : typeof body.purposeKey === "string" && customTemplates.some((c) => c.purposeKey === body.purposeKey)
+        ? body.purposeKey
+        : PORTAL_LINK_PURPOSE_KEY;
   const targets = [...new Set([...childIds, ...(typeof body.childId === "string" ? [body.childId] : [])])];
   const familyTargets = targets.filter((t) => t.startsWith(FAMILY_TARGET_PREFIX)).map((t) => t.slice(FAMILY_TARGET_PREFIX.length));
   const personTargets = targets.filter((t) => !t.startsWith(FAMILY_TARGET_PREFIX));
@@ -41,6 +48,7 @@ export async function POST(req: NextRequest) {
       subject: template.subject,
       body: template.body,
       senderEmail,
+      customTemplates,
       children: targets.flatMap((c) => (c ? [{ id: c.id, name: c.name, emails: c.emails }] : [])),
       // Targets left out -- inactive people / families with no active member (slice 8 #2).
       skipped: targets.filter((c) => !c).length,

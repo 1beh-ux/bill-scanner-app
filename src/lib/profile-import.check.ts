@@ -1,0 +1,28 @@
+// Self-check: the profile import plan (2026-11-29). npx tsx src/lib/profile-import.check.ts
+import assert from "node:assert/strict";
+import { planProfileImport, type ImportPerson } from "@/lib/profile-import";
+
+const people: ImportPerson[] = [
+  { id: "a", name: "Jana Nováková", dateOfBirth: new Date("1985-02-01"), values: {} },
+  { id: "b", name: "Petr Novák", dateOfBirth: null, values: { rada: "true" } },
+  { id: "c", name: "Eva Malá", dateOfBirth: new Date("1990-01-01"), values: {} },
+  { id: "d", name: "Eva Malá", dateOfBirth: new Date("2012-05-05"), values: {} },
+  { id: "e", name: "Old Member", dateOfBirth: null, values: { rada: "true" } },
+];
+const fields = [{ key: "rada", label: "Člen rady PS 2027", fieldType: "boolean" }];
+const rows = [
+  ["Jana", "Nováková", "1. 2. 1985", "Ano"],
+  ["Petr", "Novák", "", "ano"],
+  ["Eva", "Malá", "", "Ano"],
+  ["Nikdo", "Neznámý", "", "Ano"],
+];
+const plan = planProfileImport(rows, { first: 0, last: 1, dob: 2, fields: { rada: 3 } }, fields, people, true);
+assert.equal(plan.rows[0].status, "matched");
+assert.deepEqual(plan.rows[0].changes, [{ key: "rada", from: "", to: "true" }]);
+assert.equal(plan.rows[1].status, "matched"); // by name, unambiguous
+assert.equal(plan.rows[1].changes.length, 0); // already true
+assert.equal(plan.rows[2].status, "ambiguous"); // two Eva Malá, no date
+assert.equal(plan.rows[3].status, "unmatched");
+assert.deepEqual(plan.cleared, [{ personId: "e", name: "Old Member", keys: ["rada"] }]); // c/d have no value
+assert.equal(planProfileImport(rows, { first: 0, last: 1, dob: 2, fields: { rada: 3 } }, fields, people, false).cleared.length, 0);
+console.log("profile import ok");

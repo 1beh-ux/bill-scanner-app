@@ -13,7 +13,7 @@ const inputClass =
   "w-full rounded-lg border border-mist bg-paper-2 px-3 py-2 text-[14px] text-ink focus:outline-none focus:ring-1 focus:ring-ember";
 const btnPrimary = "rounded-lg bg-ember px-4 py-2 text-[14px] font-medium text-white hover:bg-ember-hover disabled:opacity-50";
 
-type Info = { subject: string; body: string; senderEmail: string | null; children: { id: string; name: string; emails: string[] }[]; skipped: number };
+type Info = { subject: string; body: string; senderEmail: string | null; children: { id: string; name: string; emails: string[] }[]; skipped: number; customTemplates?: { purposeKey: string; name: string | null }[] };
 type Outcome = { sent: number; failed: number; noRecipients: number };
 
 // Send the parent-portal link (docs/registration-portal-spec.md F): editing on
@@ -172,6 +172,16 @@ export default function PortalLinkComposePage() {
                   {t(`portalCompose.purpose.${k}`)}
                 </option>
               ))}
+              {/* The organization's own templates (2026-11-29). */}
+              {(info.customTemplates ?? []).length > 0 && (
+                <optgroup label={t("emailMenu.groupCustom")}>
+                  {info.customTemplates!.map((c) => (
+                    <option key={c.purposeKey} value={c.purposeKey}>
+                      {c.name ?? c.purposeKey}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </label>
           <p className="text-[12px] text-ink-secondary">

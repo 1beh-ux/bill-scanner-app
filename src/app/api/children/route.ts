@@ -70,6 +70,17 @@ export async function GET(req: NextRequest) {
   const columnTemplates = allTemplates.filter((t) => t.memberListColumn);
   const calcColumns = columnTemplates.filter((t) => t.fieldType === "calculated");
   const columns = columnTemplates.map((t) => ({ key: t.key, label: t.label, ...(t.fieldType === "calculated" && { calc: calcSource(t, allTemplates) }) }));
+  // "+ Filtr podle pole" (2026-11-29): every organization field. Choice / yes-no fields carry their value,
+  // the others only whether they're filled ("1"), so the list stays small.
+  const CHOICE = new Set(["select", "boolean", "consent", "multi"]);
+  const filterFields = allTemplates.filter((t) => t.fieldType !== "calculated" && t.fieldType !== "image").map((t) => ({ key: t.key, label: t.label, fieldType: t.fieldType, options: Array.isArray(t.options) ? (t.options as unknown[]).filter((o): o is string => typeof o === "string") : null }));
+  const filterValues = (fv: unknown): Record<string, string> => {
+    const o = (fv && typeof fv === "object" ? fv : {}) as Record<string, unknown>;
+    return Object.fromEntries(filterFields.flatMap((f) => {
+      const v = typeof o[f.key] === "string" ? (o[f.key] as string).trim() : "";
+      return v ? [[f.key, CHOICE.has(f.fieldType) ? v : "1"]] : [];
+    }));
+  };
 
   const byName = new Map<string, string[]>();
   for (const c of children) {
@@ -79,6 +90,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     // Link = the family's for a family member (slice 4 #12 filter), else the person's own.
     columns,
+    filterFields,
     children: children.map(({ portalToken, family, fieldValues, ...c }) => ({
       ...c,
       columns: {
@@ -86,6 +98,7 @@ export async function GET(req: NextRequest) {
         ...(calcColumns.length > 0 && Object.fromEntries(Object.entries(profileCalculated(allTemplates, { ...c, fieldValues })).filter(([k]) => calcColumns.some((t) => t.key === k)).map(([k, v]) => [k, v.value]))),
       },
       family: family && { name: family.name },
+      filterValues: filterValues(fieldValues),
       hasPortalLink: !!portalToken,
       hasLink: family ? !!family.portalToken : !!portalToken,
     })),

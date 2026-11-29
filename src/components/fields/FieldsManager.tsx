@@ -1,5 +1,6 @@
 "use client";
 
+import ProfileImport from "@/components/fields/ProfileImport";
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "@/lib/i18n";
@@ -25,7 +26,8 @@ import type { FmDocTemplate, FmOverview } from "./types";
 // table, map on demand) · Nástroje (import, review queue, documents, clean-up). Older ?tab= links still land right.
 const TABS = ["form", "portal", "data", "tools"] as const;
 type Tab = (typeof TABS)[number];
-const TOOLS = ["import", "review", "documents", "cleanup"] as const;
+// "profiles" (2026-11-29): Import údajů do profilů -- organization fields on people, no event.
+const TOOLS = ["import", "profiles", "review", "documents", "cleanup"] as const;
 type Tool = (typeof TOOLS)[number];
 const OLD_TAB: Record<string, [Tab, Tool?]> = { overview: ["data"], list: ["data"], usage: ["data"], documents: ["tools", "documents"], import: ["tools", "import"], review: ["tools", "review"], cleanup: ["tools", "cleanup"] };
 const SURFACE_USES = new Set(["lists", "health", "mail", "email", "documents"]);
@@ -229,6 +231,7 @@ export default function FieldsManager() {
       {tab === "tools" && tool === "documents" && data.eventId && <DocumentEditor key={`${data.eventId}|${params.get("doc") ?? ""}`} eventId={data.eventId} docs={docs} initialDoc={params.get("doc")} overview={data} onChanged={refresh} />}
       {tab === "tools" && tool === "review" && data.eventId && <ReviewQueue key={data.eventId} eventId={data.eventId} onChanged={refresh} />}
       {tab === "tools" && tool === "import" && data.eventId && <ImportWizard key={data.eventId} eventId={data.eventId} />}
+      {tab === "tools" && tool === "profiles" && <ProfileImport />}
     </div>
   );
 }
