@@ -8,7 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { decideChange, profileFieldLabels, readGuardians, setGuardians, updateProfile } from "@/lib/child-profile";
 import { newPortalToken, portalUrl } from "@/lib/portal-gate";
-import { leftData, profileValues } from "@/lib/portal-rules";
+import { leftData, profileValues, readProfileSections } from "@/lib/portal-rules";
+import { personContexts } from "@/lib/person-contexts";
 import { getActingOrgId, isOrgAdmin, notFound } from "@/lib/org-scope";
 import { optionsFor } from "@/lib/registration-fields";
 
@@ -52,9 +53,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     },
   });
   if (!child) return NextResponse.json({ error: "not_found" }, { status: 404 });
-  const [templates, labels] = await Promise.all([
-    prisma.participantFieldTemplate.findMany({ where: { organizationId }, orderBy: { label: "asc" } }),
+  const [templates, labels, org] = await Promise.all([
+    // The parents' order (Pole → Portál), so the Osoba page shows the person as the portal does (2026-11-29).
+    prisma.participantFieldTemplate.findMany({ where: { organizationId }, orderBy: [{ portalSortOrder: { sort: "asc", nulls: "last" } }, { label: "asc" }] }),
     profileFieldLabels(organizationId),
+    prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { portalProfileSections: true } }),
   ]);
   const { portalToken, changes, participants, ...rest } = child;
   return NextResponse.json({
@@ -67,7 +70,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     values: profileValues(child),
     // Calculated organization fields (2026-11-29): value + what from, shown read-only.
     calculated: profileCalculated(templates, child),
-    fields: templates.map((t) => ({ key: t.key, label: t.label, fieldType: t.fieldType, options: optionsFor(t, child.isAdult), active: t.active, portalAccess: t.portalAccess, audience: t.audience, level: t.level })),
+    fields: templates.map((t) => ({ key: t.key, label: t.label, fieldType: t.fieldType, options: optionsFor(t, child.isAdult), active: t.active, portalAccess: t.portalAccess, audience: t.audience, level: t.level, profileSection: t.profileSection })),
+    // The Osoba page (2026-11-29): the organization's portal sections and the event contexts.
+    sections: readProfileSections(org.portalProfileSections).map((s) => ({ key: s.key, label: s.label })),
+    contexts: await personContexts(child, profileValues(child)),
     pendingChanges: changes.map((c) => ({ ...c, childName: child.name, fieldLabel: labels[c.fieldKey] ?? c.fieldKey })),
     portalUrl: portalToken ? await portalUrl(portalToken) : null,
   });

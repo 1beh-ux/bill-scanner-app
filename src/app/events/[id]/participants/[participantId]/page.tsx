@@ -54,6 +54,7 @@ type DocStatus = {
 };
 type Core = {
   id: string;
+  childId?: string | null;
   // Calculated fields (2026-11-29): value + what from, read-only.
   calculated?: Record<string, { value: string; kind: string; from: string }>;
   name: string;
@@ -81,7 +82,7 @@ const emptyGuardian = (): GuardianDraft => ({ name: "", email: "", relationship:
 
 export default function ParticipantDetailPage({ params }: { params: Promise<{ id: string; participantId: string }> }) {
   const { id: eventId, participantId } = use(params);
-  const { t } = useTranslations();
+  const { t, role } = useTranslations();
   const router = useRouter();
   const confirm = useConfirm();
 
@@ -672,6 +673,12 @@ export default function ParticipantDetailPage({ params }: { params: Promise<{ id
       </div>
       <div className="mb-5 mt-2 flex flex-wrap items-center gap-3">
         <h1 className="text-[22px] font-semibold text-ink">{[firstName, lastName].filter(Boolean).join(" ") || core.name}</h1>
+        {/* The whole person (Osoba, 2026-11-29) with this event as the context -- organization admins. */}
+        {core.childId && role === "admin" && (
+          <Link href={`/children/${core.childId}?akce=${participantId}`} className="rounded-full border border-mist px-2.5 py-0.5 text-[13px] text-ink hover:bg-paper-2">
+            {t("person.openPerson")}
+          </Link>
+        )}
         <Link
           href={composeHref(eventId, { mode: "acceptance", participantIds: [participantId], alreadyAccepted: accepted })}
           title={accepted ? t("participantsPage.regenerateHint") : undefined}
