@@ -36,6 +36,22 @@ export type EmailKind = {
   when?: "portal" | "noPortal";
 };
 
+// The sub-menu group of Pošta / Šablony e-mailů (2026-11-29).
+export type EmailGroup = "portal" | "registration" | "documents" | "health" | "mail";
+export const EMAIL_GROUP_ORDER: EmailGroup[] = ["portal", "registration", "documents", "health", "mail"];
+const GROUP_BY_ID: Record<string, EmailGroup> = {
+  portalInvitation: "portal", portalLink: "portal", healthSummary: "health", acceptance: "registration", acceptancePortal: "registration",
+  acceptancePage: "registration", membershipOffer: "registration", documentStatus: "documents", documentStatusLink: "documents", mailReply: "mail",
+};
+export const emailGroupOf = (k: { id: string }): EmailGroup => GROUP_BY_ID[k.id] ?? "mail";
+
+/** The key a send of this template is logged under: the acceptance / status variants share their base key. */
+export function logKeyOf(purposeKey: string): string {
+  if (purposeKey === REGISTRATION_ACCEPTANCE_PORTAL_PURPOSE_KEY || purposeKey === REGISTRATION_ACCEPTANCE_PAGE_PURPOSE_KEY) return REGISTRATION_ACCEPTANCE_PURPOSE_KEY;
+  if (purposeKey === MAIL_HELPER_BULK_STATUS_LINK_PURPOSE_KEY) return MAIL_HELPER_BULK_STATUS_PURPOSE_KEY;
+  return purposeKey;
+}
+
 export const EMAIL_KINDS: EmailKind[] = [
   { purposeKey: PARTICIPANT_OPEN_EMAIL_PURPOSE_KEY, id: "blank", launch: "compose", module: "roster", noTemplate: true },
   { purposeKey: PORTAL_INVITATION_PURPOSE_KEY, id: "portalInvitation", launch: "portal", module: "roster", orgOnly: true },

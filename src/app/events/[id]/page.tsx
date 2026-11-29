@@ -21,7 +21,8 @@ import EventCostCard from "@/components/usage/EventCostCard";
 import PortalSettings from "@/components/events/PortalSettings";
 import PaymentSettings from "@/components/events/PaymentSettings";
 import CustomEmailTemplates from "@/components/health/CustomEmailTemplates";
-import { EMAIL_KINDS, kindAllowed, kindForEvent, templateEditHref } from "@/lib/email-kinds";
+import TemplateMenu, { UsageLine } from "@/components/email/TemplateMenu";
+import { EMAIL_GROUP_ORDER, EMAIL_KINDS, emailGroupOf, kindAllowed, kindForEvent, logKeyOf, templateEditHref } from "@/lib/email-kinds";
 import PublicRegistrationSettings from "@/components/events/PublicRegistrationSettings";
 import MembershipYearCard from "@/components/events/MembershipYearCard";
 import MedsPageSettingsCard from "@/components/health/MedsPageSettings";
@@ -147,6 +148,15 @@ export default function EventDetailPage({
     return OLD_TAB_MAP[requestedTab] ?? (SECTION_KEYS.includes(requestedTab as Tab) ? (requestedTab as Tab) : "akce");
   });
   const [moduleAccess, setModuleAccess] = useState<Record<string, boolean>>({});
+  // Pošta's sub-menu: own copies, automation rules, sends (2026-11-29).
+  const [emailUsage, setEmailUsage] = useState<{ own: string[]; rules: { purposeKey: string; condition: string }[]; sent: Record<string, { count: number; last: string }> } | null>(null);
+  useEffect(() => {
+    if (tab !== "posta") return;
+    fetch(`/api/events/${id}/email-usage`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setEmailUsage(d))
+      .catch(() => {});
+  }, [tab, id]);
   // The participants' settings (Účastníci, Pošta, Dokumenty tabs): the Účastníci module, or Zdraví / Pošta.
   const roster = !!(moduleAccess.participants || moduleAccess.health || moduleAccess.mail);
 
@@ -762,44 +772,82 @@ export default function EventDetailPage({
               </div>
             </div>
           )}
-
-          {/* Mail: every e-mail template of the event in one place (each still needs its module). */}
+          {/* Mail (2026-11-29): a sub-menu by type, one template open at a time (src/components/email/TemplateMenu.tsx).
+              The editors are unchanged: attachments, CC, "Různý text podle podmínky". */}
           {tab === "posta" && roster && (
-            <div className="flex flex-col gap-6">
-              {/* Automatic e-mails + the CC rule (2026-11-27, src/lib/automation.ts). */}
-              <AutomationSettings eventId={id} t={t} />
-              {/* Every e-mail type (src/lib/email-kinds.ts), same order as Poslat e-mail. */}
-              {EMAIL_KINDS.filter((k) => !k.noTemplate && (!event || kindForEvent(k, event))).map((k) =>
-                k.orgOnly ? (
-                  <div key={k.purposeKey} id={`tpl-${k.purposeKey}`}>
-                    <h3 className="mb-1 text-[15px] font-semibold text-ink">{t(`emailKinds.${k.id}.name`)}</h3>
-                    <p className="text-[13px] text-ink-secondary">
-                      {t("emailKinds.orgOnlyHint")}{" "}
-                      <a href={templateEditHref(id, k)} className="text-ember hover:underline">{t("emailKinds.editInOrg")}</a>
-                    </p>
-                  </div>
-                ) : kindAllowed(k, moduleAccess) ? (
-                  <div key={k.purposeKey} id={`tpl-${k.purposeKey}`}>
-                    <EmailTemplateAdmin scope="event" eventId={id} purposeKey={k.purposeKey} label={t(`emailKinds.${k.id}.name`)} bodyOnly={k.bodyOnly} />
-                  </div>
-                ) : (
-                  <div key={k.purposeKey} id={`tpl-${k.purposeKey}`}>
-                    <h3 className="mb-1 text-[15px] font-semibold text-ink">{t(`emailKinds.${k.id}.name`)}</h3>
-                    <p className="text-[13px] text-ink-secondary">{t(`emailKinds.needs.${k.module}`)}</p>
-                  </div>
-                )
-              )}
-              <CustomEmailTemplates scope="event" eventId={id} />
-              {moduleAccess.mail && <MailDoneLabelSettings eventId={id} event={event} t={t} />}
-              {moduleAccess.mail && <MailSyncSettings eventId={id} event={event} onSynced={load} t={t} />}
-              {moduleAccess.mail && (
-                <div>
-                  <a href={`/events/${id}/mail`} className="text-[13px] text-ember hover:underline">
-                    {t("mailTab.openInboxLink")}
-                  </a>
-                </div>
-              )}
-            </div>
+            <TemplateMenu
+              groups={[
+                { id: "auto", label: t("emailMenu.groupAuto") },
+                ...EMAIL_GROUP_ORDER.map((g) => ({ id: g, label: t(`emailMenu.group.${g}`) })),
+                { id: "custom", label: t("emailMenu.groupCustom") },
+                { id: "mailbox", label: t("emailMenu.groupMailbox") },
+              ]}
+              items={[
+                { id: "automatizace", group: "auto", label: t("emailMenu.automation"), note: emailUsage ? String(emailUsage.rules.length || "") : undefined, content: <AutomationSettings eventId={id} t={t} /> },
+                ...EMAIL_KINDS.filter((k) => !k.noTemplate && (!event || kindForEvent(k, event))).map((k) => {
+                  const own = !!emailUsage?.own.includes(k.purposeKey);
+                  const sent = emailUsage?.sent[logKeyOf(k.purposeKey)];
+                  const rules = (emailUsage?.rules ?? []).filter((r) => r.purposeKey === k.purposeKey);
+                  const usage = (
+                    <UsageLine
+                      parts={[
+                        { label: t("emailMenu.origin"), value: k.orgOnly ? t("emailMenu.orgOnly") : own ? t("emailMenu.ownCopy") : t("emailMenu.orgTemplate") },
+                        { label: t("emailMenu.usedWhere"), value: [k.launch === "elsewhere" ? t(`emailKinds.${k.id}.where`) : t(`emailMenu.launch.${k.launch}`), ...rules.map((r) => t("emailMenu.byRule", { cond: t(`automation.cond.${r.condition}`) === `automation.cond.${r.condition}` ? r.condition : t(`automation.cond.${r.condition}`) }))].join(" · ") },
+                        { label: t("emailMenu.sent"), value: sent ? t("emailMenu.sentInfo", { n: String(sent.count), date: new Date(sent.last).toLocaleDateString("cs-CZ") }) : t("emailMenu.never") },
+                      ]}
+                    />
+                  );
+                  return {
+                    id: k.purposeKey,
+                    group: emailGroupOf(k),
+                    label: t(`emailKinds.${k.id}.name`),
+                    note: k.orgOnly ? t("emailMenu.noteOrg") : own ? `● ${t("emailMenu.noteOwn")}` : undefined,
+                    tone: (k.orgOnly ? "muted" : own ? "own" : undefined) as "own" | "muted" | undefined,
+                    content: k.orgOnly ? (
+                      <div id={`tpl-${k.purposeKey}`}>
+                        {usage}
+                        <h3 className="mb-1 text-[15px] font-semibold text-ink">{t(`emailKinds.${k.id}.name`)}</h3>
+                        <p className="text-[13px] text-ink-secondary">
+                          {t("emailKinds.orgOnlyHint")}{" "}
+                          <a href={templateEditHref(id, k)} className="text-ember hover:underline">{t("emailKinds.editInOrg")}</a>
+                        </p>
+                      </div>
+                    ) : kindAllowed(k, moduleAccess) ? (
+                      <div id={`tpl-${k.purposeKey}`}>
+                        {usage}
+                        <EmailTemplateAdmin scope="event" eventId={id} purposeKey={k.purposeKey} label={t(`emailKinds.${k.id}.name`)} bodyOnly={k.bodyOnly} />
+                      </div>
+                    ) : (
+                      <div id={`tpl-${k.purposeKey}`}>
+                        <h3 className="mb-1 text-[15px] font-semibold text-ink">{t(`emailKinds.${k.id}.name`)}</h3>
+                        <p className="text-[13px] text-ink-secondary">{t(`emailKinds.needs.${k.module}`)}</p>
+                      </div>
+                    ),
+                  };
+                }),
+                { id: "vlastni", group: "custom", label: t("emailMenu.custom"), content: <CustomEmailTemplates scope="event" eventId={id} /> },
+                ...(moduleAccess.mail
+                  ? [
+                      {
+                        id: "schranka",
+                        group: "mailbox",
+                        label: t("emailMenu.mailbox"),
+                        content: (
+                          <div className="flex flex-col gap-6">
+                            <MailDoneLabelSettings eventId={id} event={event} t={t} />
+                            <MailSyncSettings eventId={id} event={event} onSynced={load} t={t} />
+                            <div>
+                              <a href={`/events/${id}/mail`} className="text-[13px] text-ember hover:underline">
+                                {t("mailTab.openInboxLink")}
+                              </a>
+                            </div>
+                          </div>
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           )}
 
           {/* Sledované dokumenty: the document types tracked per participant (+ their Google Doc templates). */}

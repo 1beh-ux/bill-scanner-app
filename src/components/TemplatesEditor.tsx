@@ -1,5 +1,6 @@
 "use client";
 
+import TemplateMenu, { UsageLine } from "@/components/email/TemplateMenu";
 import NoAccess from "@/components/NoAccess";
 import HelpLink from "@/components/HelpLink";
 import { useEffect, useState } from "react";
@@ -11,7 +12,7 @@ import ParticipantFieldAdmin from "@/components/participants/ParticipantFieldAdm
 import ExportColumns from "@/components/participants/ExportColumns";
 import EmailTemplateAdmin from "@/components/health/EmailTemplateAdmin";
 import CustomEmailTemplates from "@/components/health/CustomEmailTemplates";
-import { EMAIL_KINDS } from "@/lib/email-kinds";
+import { EMAIL_GROUP_ORDER, EMAIL_KINDS, emailGroupOf, logKeyOf } from "@/lib/email-kinds";
 import { Synced } from "@/components/AppSyncPanel";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useLevelUrl, useTemplateLevel } from "@/lib/template-level";
@@ -169,15 +170,65 @@ function HealthTemplatesTab() {
 // Šablony e-mailů: every e-mail the organization sends (src/lib/email-kinds.ts) + own e-mails.
 function EmailTemplatesTab() {
   const { t } = useTranslations();
+  const lvl = useLevelUrl();
+  // The sub-menu (2026-11-29): which events have their own copy, sends from Lidé.
+  const [usage, setUsage] = useState<{ copies: Record<string, { id: string; name: string }[]>; sent: Record<string, { count: number; last: string }> } | null>(null);
+  const usageUrl = lvl("/api/email-templates/usage");
+  useEffect(() => {
+    fetch(usageUrl)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setUsage(d))
+      .catch(() => {});
+  }, [usageUrl]);
+  const copiesOf = (k: string) => usage?.copies[k] ?? [];
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <p className="text-[14px] text-ink-secondary">{t("templatesPage.emailsSubtitle")}</p>
-      {EMAIL_KINDS.filter((k) => !k.noTemplate).map((k) => (
-        <Synced key={k.purposeKey} table="email" filter={k.purposeKey}>
-          <EmailTemplateAdmin scope="org" purposeKey={k.purposeKey} label={t(`emailKinds.${k.id}.name`)} bodyOnly={k.bodyOnly} />
-        </Synced>
-      ))}
-      <CustomEmailTemplates scope="org" />
+      <TemplateMenu
+        groups={[...EMAIL_GROUP_ORDER.map((g) => ({ id: g, label: t(`emailMenu.group.${g}`) })), { id: "custom", label: t("emailMenu.groupCustom") }]}
+        items={[
+          ...EMAIL_KINDS.filter((k) => !k.noTemplate).map((k) => {
+            const copies = copiesOf(k.purposeKey);
+            const sent = usage?.sent[logKeyOf(k.purposeKey)];
+            return {
+              id: k.purposeKey,
+              group: emailGroupOf(k),
+              label: t(`emailKinds.${k.id}.name`),
+              note: copies.length ? t("emailMenu.copiesNote", { n: String(copies.length) }) : k.orgOnly ? t("emailMenu.notePeople") : undefined,
+              tone: (copies.length ? "own" : undefined) as "own" | undefined,
+              content: (
+                <div>
+                  <UsageLine
+                    parts={[
+                      { label: t("emailMenu.usedWhere"), value: k.launch === "elsewhere" ? t(`emailKinds.${k.id}.where`) : t(`emailMenu.launch.${k.launch}`) },
+                      {
+                        label: t("emailMenu.eventCopies"),
+                        value: copies.length ? (
+                          <>
+                            {copies.map((e, i) => (
+                              <span key={e.id}>
+                                {i > 0 && ", "}
+                                <a href={`/events/${e.id}?tab=posta#tpl-${k.purposeKey}`} className="text-ember hover:underline">{e.name}</a>
+                              </span>
+                            ))}
+                          </>
+                        ) : (
+                          t("emailMenu.noCopies")
+                        ),
+                      },
+                      ...(sent ? [{ label: t("emailMenu.sentFromPeople"), value: t("emailMenu.sentInfo", { n: String(sent.count), date: new Date(sent.last).toLocaleDateString("cs-CZ") }) }] : []),
+                    ]}
+                  />
+                  <Synced table="email" filter={k.purposeKey}>
+                    <EmailTemplateAdmin scope="org" purposeKey={k.purposeKey} label={t(`emailKinds.${k.id}.name`)} bodyOnly={k.bodyOnly} />
+                  </Synced>
+                </div>
+              ),
+            };
+          }),
+          { id: "vlastni", group: "custom", label: t("emailMenu.custom"), content: <CustomEmailTemplates scope="org" /> },
+        ]}
+      />
     </div>
   );
 }
