@@ -1,5 +1,7 @@
 "use client";
 
+import { CalcMark } from "@/components/fields/CalcValue";
+import { calcSource } from "@/lib/calculated-display";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, Upload } from "lucide-react";
 import { MarkdownText } from "@/components/registration/Markdown";
@@ -448,6 +450,8 @@ function ProfilePage({ api, member, sections, t, onSaved, onBack }: { api: strin
                 <div key={f.key} className={"flex flex-col gap-1 " + (missing(f) ? "rounded-lg border border-amber-500/70 bg-amber-500/10 p-2" : "")}>
                   <span className="text-[13px] text-ink-secondary">
                     {f.label}
+                    {/* Calculated (2026-11-29): the ƒ mark, hover = what from -- as in the admin. */}
+                    {f.fieldType === "calculated" && <CalcMark info={calcSource(f, fields)} t={t} />}
                     {/* Required by an event the person is registered to: "*", else "nepovinné" (editable fields only). */}
                     {editable && f.fieldType !== "calculated" && (f.requiredBy ? <span className="text-ember"> *</span> : <span className="ml-1 text-[11.5px] italic">({t("portal.fieldOptional")})</span>)}
                     {f.access === "approval" && <span className="ml-1.5 text-[11.5px]">({t("portal.needsApproval")})</span>}

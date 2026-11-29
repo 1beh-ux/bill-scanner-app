@@ -1,4 +1,5 @@
 // Parent portal, server side (docs/registration-portal-spec.md G, slice 3 B):
+import { profileCalculated } from "@/lib/calculated-display";
 import { detailsDocuments } from "@/lib/details-documents";
 import { Prisma } from "@/generated/prisma";
 import { ticketFormFields } from "@/lib/ticket-fields-server";
@@ -239,7 +240,8 @@ export async function portalData(scope: PortalScope) {
 
   const members = [];
   for (const child of scope.members) {
-    const values = profileValues(child);
+    // Calculated fields carry their value too (2026-11-29), e.g. for the family overview.
+    const values = { ...profileValues(child), ...Object.fromEntries(Object.entries(profileCalculated(templates, child)).map(([k, v]) => [k, v.value])) };
     const pendingBy = new Map(pending.filter((c) => c.childId === child.id).map((c) => [c.fieldKey, c.newValue ?? ""]));
     // Only the fields for this person (slice 5 #1: children / adults / both).
     const mine = templates.filter((t) => appliesTo(t.audience, child.isAdult));
