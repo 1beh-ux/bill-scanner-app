@@ -21,6 +21,13 @@ import { templateFiles } from "@/lib/email-files";
 import { newPortalToken, portalUrl } from "@/lib/portal-gate";
 import { PORTAL_LINK_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
 import { isActivePerson, linkRecipients, profileValues } from "@/lib/portal-rules";
+import { adultAt } from "@/lib/children";
+import { ADULT_CONDITION } from "@/lib/email-conditions";
+
+// The template's "Dospělý / dítě" text variant (2026-11-29): adult = marked adult on the profile or 18+ today.
+// A family counts as adult only when all its active members are. Before this, the invitation always got "dítě".
+const isGrownUp = (c: { isAdult: boolean; dateOfBirth: Date | null }) => c.isAdult || adultAt(c.dateOfBirth, new Date());
+const adultVar = (adult: boolean) => ({ [ADULT_CONDITION]: adult ? "ano" : "" });
 
 type User = { id: string; organizationId: string; email: string; displayName: string; emailSignature: string | null; emailBodySignature: string | null };
 
@@ -69,14 +76,14 @@ export async function loadTarget(id: string): Promise<Target | null> {
       name: family.name,
       token: family.portalToken,
       emails: linkRecipients(members),
-      values: {},
+      values: adultVar(members.every(isGrownUp)),
       organizationName: family.organization.name,
       logChildIds: (email) => members.filter((m) => m.guardians.some((g) => same(g.email, email))).map((m) => m.id),
     };
   }
   const child = await prisma.child.findUnique({ where: { id }, include: { ...receiving, organization: { select: { name: true } } } });
   if (!child || !isActivePerson(child)) return null;
-  return { id, name: child.name, token: child.portalToken, emails: child.guardians.map((g) => g.email), values: profileValues(child), organizationName: child.organization.name, logChildIds: () => [child.id] };
+  return { id, name: child.name, token: child.portalToken, emails: child.guardians.map((g) => g.email), values: { ...profileValues(child), ...adultVar(isGrownUp(child)) }, organizationName: child.organization.name, logChildIds: () => [child.id] };
 }
 
 /** Creates the target's link when it has none yet -- or always a new one (`fresh`: the old link stops working). */
