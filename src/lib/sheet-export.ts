@@ -16,6 +16,9 @@ import { detailsDocuments } from "@/lib/details-documents";
 import { currentConditions } from "@/lib/automation";
 import { requiredEventFields, templateRules } from "@/lib/portal-server";
 import { askedFields } from "@/lib/registration-fields";
+import { guardianSlotValues } from "@/lib/field-resolver";
+import { guardianSlots as clampSlots } from "@/lib/org-features";
+import { inputOptions, readGuardianSettings } from "@/lib/guardian-fields";
 
 export type ExportKind = "participants" | "bills";
 // used: worth exporting in this event (2026-11-27) -- a new export starts with these ticked.
@@ -45,7 +48,7 @@ export async function availableColumns(eventId: string, kind: ExportKind): Promi
     prisma.eventParticipantField.findMany({ where: { eventId, active: true, NOT: { fieldType: "image" } }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], select: { key: true, label: true, kind: true, computedType: true } }),
     prisma.eventListItem.findMany({ where: { eventId, kind: "document", active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     prisma.participant.findMany({ where: { eventId }, select: { customFieldValues: true, _count: { select: { guardians: true } } } }),
-    prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { organizationId: true, memberPriceCzk: true, nonMemberPriceCzk: true, priceRules: true } }),
+    prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { organizationId: true, memberPriceCzk: true, nonMemberPriceCzk: true, priceRules: true, organization: { select: { guardianSlots: true, guardianProps: true } } } }),
     requiredEventFields([eventId]),
     prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { organizationId: true } }).then((e) => templateRules(e.organizationId)),
   ]);
@@ -67,8 +70,21 @@ export async function availableColumns(eventId: string, kind: ExportKind): Promi
     { key: "complete", label: "Kompletní", used: true },
     { key: "registeredAt", label: "Přihlášen(a)", used: true },
     ...fields.map((f) => ({ key: `f:${f.key}`, label: f.label, used: used(f) })),
+    // Every guardian (2026-11-29): Zástupce 1, 2, … -- name, e-mail, phone, relationship and the organization's own
+    // guardian fields; ticked for every slot once the event has guardians at all.
+    ...guardianColumns(event.organization, Math.max(0, ...participants.map((p) => p._count.guardians))),
     ...docs.filter((d) => !(d.data as DocumentTypeData | null)?.staticAttachment).map((d) => ({ key: `doc:${d.id}`, label: documentDisplayName({ ...d, data: d.data as DocumentTypeData | null }), used: true })),
   ];
+}
+
+const GUARDIAN_PROP_LABELS: Record<string, string> = { name: "jméno", email: "e-mail", phone: "telefon", relation: "vztah" };
+function guardianColumns(org: { guardianSlots: number; guardianProps: unknown }, most: number): ExportColumn[] {
+  const own = readGuardianSettings(org.guardianProps).fields;
+  return Array.from({ length: clampSlots(org.guardianSlots) }, (_, i) => i + 1).flatMap((n) => [
+    // Every slot the organization allows, so a second guardian filled in later is already in the sheet.
+    ...Object.entries(GUARDIAN_PROP_LABELS).map(([prop, l]) => ({ key: `g:guardian${n}_${prop}`, label: `Zástupce ${n} – ${l}`, used: most > 0 })),
+    ...own.map((f) => ({ key: `g:guardian${n}_${f.key}`, label: `Zástupce ${n} – ${f.label}`, used: most > 0 })),
+  ]);
 }
 
 const pick = (all: ExportColumn[], chosen: string[]) => (chosen.length ? chosen.map((k) => all.find((c) => c.key === k)).filter((c): c is ExportColumn => !!c) : all);
@@ -84,12 +100,16 @@ async function participantRows(eventId: string, chosen: string[]): Promise<strin
   ]);
   const [fromProfile, fromDetails] = await Promise.all([profileDocuments(participants), detailsDocuments(participants.map((p) => p.id))]);
   participants.sort(compareParticipantsBySurname);
+  const org = await prisma.organization.findUniqueOrThrow({ where: { id: event.organizationId }, select: { guardianSlots: true, guardianProps: true } });
+  const ownGuardian = readGuardianSettings(org.guardianProps).fields;
   return [
     cols.map((c) => c.label),
     ...participants.map((p) => {
       const values = fieldTextValues({ ...p, customFieldValues: p.customFieldValues as Record<string, string> | null }, event, fields);
       const docs = [...p.documents, ...(fromProfile.get(p.id) ?? []), ...(fromDetails.get(p.id) ?? [])];
+      const g = guardianSlotValues(p.guardians, clampSlots(org.guardianSlots), ownGuardian.map((f) => f.key), Object.fromEntries(ownGuardian.map((f) => [f.key, inputOptions(f)])));
       return cols.map((c) => {
+        if (c.key.startsWith("g:")) return sheetText(g[c.key.slice(2)] ?? "");
         if (c.key === "status") return p.registrationStatus === "accepted" ? "přijatá" : "čeká";
         if (c.key === "complete") return conditions.get(p.id)?.has("complete") ? "ano" : "ne";
         if (c.key === "registeredAt") return date(p.createdAt);

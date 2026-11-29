@@ -88,6 +88,8 @@ export async function PATCH(
     vsMemberValues,
     participantsListColumns,
     mailQuestionnaireUrl,
+    publicTitle,
+    qrMessage,
     qrSizeMm,
     billsListColumns,
     billsListPills,
@@ -264,6 +266,9 @@ export async function PATCH(
       }),
       ...(qrSizeMm !== undefined && { qrSizeMm: qrSizeMm === null ? null : Math.min(150, Math.max(10, Math.round(Number(qrSizeMm)) || 35)) }),
       ...(mailQuestionnaireUrl !== undefined && { mailQuestionnaireUrl: mailQuestionnaireUrl || null }),
+      // Name for parents (portal, public page) and the QR payment message: empty = the default (2026-11-29).
+      ...(publicTitle !== undefined && { publicTitle: typeof publicTitle === "string" && publicTitle.trim() ? publicTitle.trim().slice(0, 120) : null }),
+      ...(qrMessage !== undefined && { qrMessage: typeof qrMessage === "string" && qrMessage.trim() ? qrMessage.trim().slice(0, 300) : null }),
       ...(registrationDeadline !== undefined && { registrationDeadline: registrationDeadline ? new Date(registrationDeadline) : null }),
       ...(kind !== undefined && { kind }),
       ...(membershipYear !== undefined && { membershipYear }),

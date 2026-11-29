@@ -35,6 +35,8 @@ type Person = {
 type Guardian = { name: string; email: string; phone: string; relationship: string; extra?: Record<string, string> };
 type EventInfo = {
   name: string;
+  // The name for parents (2026-11-29), when set.
+  publicTitle?: string | null;
   kind: "event" | "membership";
   membershipYear: number | null;
   startDate: string;
@@ -131,7 +133,7 @@ export default function PublicForm({
     setOfferState("done");
   }
 
-  const title = event.kind === "membership" ? t("portal.membership", { year: String(event.membershipYear ?? "") }) : event.name;
+  const title = event.publicTitle || (event.kind === "membership" ? t("portal.membership", { year: String(event.membershipYear ?? "") }) : event.name);
   const setPerson = (i: number, patch: Partial<Person>) => setPersons((p) => p.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const categoriesOf = (p: Person) => (rules ? allowedCategories(rules, p.isAdult).map((c) => ({ key: c.key, label: c.label, asksOddil: !!c.asksOddil })) : []);
   // The category: by the Oddíl answer when the event says so (2026-11-26), else the person's choice / the first one.

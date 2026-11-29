@@ -449,6 +449,10 @@ model Event {
   // field's value ({ fieldKey, map: { option: "a@x, b@y" }, noticeSubject, noticeBody }), and per template what goes
   // to them ({ purposeKey: "copy" | "notice" }).
   ccRule                        Json?          @map("cc_rule")
+  // 2026-11-29: the name parents see in the portal and on the public page (null = "Členství <year>" for a membership
+  // year, else the event's name), and the QR payment's message for the recipient (variables; null = the name).
+  publicTitle                   String?        @map("public_title")
+  qrMessage                     String?        @map("qr_message")
   emailCc                       Json?          @map("email_cc")
   mailRules                     MailRule[]
   sheetExports                  SheetExport[]

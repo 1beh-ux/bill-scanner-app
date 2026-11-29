@@ -19,6 +19,8 @@ type Ev = {
   vsOrderInYear?: number | null;
   vsMembershipFieldKey?: string | null;
   qrSizeMm?: number | null;
+  qrMessage?: string | null;
+  name?: string;
   paymentDocTypeId: string | null;
   bankCheckEnabled: boolean;
   bankAccountId: string | null;
@@ -40,6 +42,7 @@ export default function PaymentSettings({ eventId, event, isAdmin, onSaved, t }:
   const [vsOrderInYear, setVsOrderInYear] = useState(String(event.vsOrderInYear ?? 0));
   const [vsMembershipFieldKey, setVsMembershipFieldKey] = useState(event.vsMembershipFieldKey ?? "");
   const [qrSizeMm, setQrSizeMm] = useState(String(event.qrSizeMm ?? 35));
+  const [qrMessage, setQrMessage] = useState(event.qrMessage ?? "");
   const [paymentDocTypeId, setPaymentDocTypeId] = useState(event.paymentDocTypeId ?? "");
   const [bankCheck, setBankCheck] = useState(event.bankCheckEnabled);
   const [bankAccountId, setBankAccountId] = useState(event.bankAccountId ?? "");
@@ -84,6 +87,7 @@ export default function PaymentSettings({ eventId, event, isAdmin, onSaved, t }:
         vsOrderInYear: Number(vsOrderInYear) || 0,
         vsMembershipFieldKey: vsMembershipFieldKey || null,
         qrSizeMm: Number(qrSizeMm) || 35,
+        ...(isAdmin && { qrMessage: qrMessage.trim() || null }),
         // Admin-only part (the API refuses it for others).
         ...(isAdmin && {
           paymentDocTypeId: paymentDocTypeId || null,
@@ -127,6 +131,12 @@ export default function PaymentSettings({ eventId, event, isAdmin, onSaved, t }:
               <input value={bankCode} onChange={(e) => setBankCode(e.target.value)} className={inputClass + " mt-1"} />
             </label>
           </div>
+          {/* The QR payment's message for the recipient (2026-11-29): variables, bank limits. */}
+          <label className={label}>
+            {t("paymentSettings.qrMessage")}
+            <input value={qrMessage} disabled={!isAdmin} onChange={(e) => setQrMessage(e.target.value)} placeholder={event.name ?? ""} className={inputClass + " mt-1 font-mono"} />
+            <span className="mt-1 block text-[11.5px] text-ink-secondary">{t("paymentSettings.qrMessageHint")}</span>
+          </label>
         </section>
 
         <section className="flex flex-col gap-2">

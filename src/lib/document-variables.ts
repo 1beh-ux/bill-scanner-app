@@ -55,6 +55,8 @@ const DEFAULT_MEMBERSHIP_FIELD_KEY = "clenstvi_zare";
 export type EventForMerge = {
   id: string;
   name: string;
+  // The QR payment's message for the recipient (2026-11-29, variables); null = the event's name.
+  qrMessage?: string | null;
   startDate: Date;
   endDate?: Date;
   senderEmail?: string | null;
@@ -231,8 +233,28 @@ export async function resolvePaymentQrImage(p: ParticipantForMerge, e: EventForM
   const iban = czechAccountToIban(e.registrationBankAccountNumber, e.registrationBankCode);
   if (!iban) return null;
   const vs = buildVariableSymbol(p, e) || undefined;
-  const spayd = buildSpaydString(iban, price, e.name, vs);
+  const spayd = buildSpaydString(iban, price, qrMessageFor(p, e, vs ?? ""), vs);
   return QRCode.toBuffer(spayd, { type: "png", margin: 1, width: 400 });
+}
+
+/**
+ * The QR payment's message for the recipient: the event's own text with {{variables}} -- the participant's name
+ * parts, the event name, the variable symbol and any field of theirs -- else the event's name. The bank format
+ * limits it (60 characters, no diacritics; buildSpaydString cleans it).
+ */
+export function qrMessageFor(p: { name: string; firstName?: string | null; lastName?: string | null; customFieldValues?: Record<string, string> | null }, e: { name: string; qrMessage?: string | null }, vs: string): string {
+  if (!e.qrMessage?.trim()) return e.name;
+  const vars: Record<string, string> = {
+    ...(p.customFieldValues ?? {}),
+    participant_name: p.name,
+    Name: p.name,
+    participant_first_name: p.firstName ?? "",
+    participant_last_name: p.lastName ?? "",
+    camp_name: e.name,
+    var_symb: vs,
+    variable_symbol: vs,
+  };
+  return e.qrMessage.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, k: string) => vars[k] ?? "").replace(/\s+/g, " ").trim() || e.name;
 }
 
 // Default side length of the payment QR in documents: big enough to scan

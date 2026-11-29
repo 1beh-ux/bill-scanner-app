@@ -26,8 +26,8 @@ const loadEvent = cache(publicEvent);
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const event = await loadEvent((await params).slug);
-  let title = event?.name ?? "Přihláška";
-  if (event?.kind === "membership") {
+  let title = event?.publicTitle || event?.name || "Přihláška";
+  if (event?.kind === "membership" && !event.publicTitle) {
     const row = await prisma.translation.findUnique({ where: { key: "portal.membership" }, select: { cs: true } });
     title = (row?.cs ?? "Členství {year}").replace("{year}", String(event.membershipYear ?? ""));
   }
@@ -92,6 +92,7 @@ export default async function PublicRegistrationPage({ params, searchParams }: {
       slug={slug}
       event={{
         name: event.name,
+        publicTitle: event.publicTitle,
         kind: event.kind,
         membershipYear: event.membershipYear,
         startDate: event.startDate.toISOString(),

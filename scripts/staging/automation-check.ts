@@ -41,7 +41,7 @@ async function main() {
   const folder = "1aa-2ziKYXsrchqQZhV_0fYQu1L6efigW";
   const prevFolder = event.driveParticipantsListFolderId;
   await prisma.event.update({ where: { id: event.id }, data: { driveParticipantsListFolderId: folder } });
-  const x = await prisma.sheetExport.create({ data: { eventId: event.id, name: "Kontrola exportu", kind: "participants", columns: ["f:participant_first_name", "f:participant_last_name", "status", "complete"] } });
+  const x = await prisma.sheetExport.create({ data: { eventId: event.id, name: "Kontrola exportu", kind: "participants", columns: ["f:participant_first_name", "f:participant_last_name", "status", "complete", "g:guardian1_name", "g:guardian1_email", "g:guardian2_name", "g:guardian2_email"] } });
   const r = await runSheetExport(x.id);
   out.export = { ok: r.ok, rows: r.rows, error: r.error, sheet: r.sheetId ? `https://docs.google.com/spreadsheets/d/${r.sheetId}` : null };
 

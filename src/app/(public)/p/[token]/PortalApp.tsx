@@ -32,7 +32,8 @@ type Access = "edit" | "approval" | "read" | "hidden";
 // requiredBy: the name of an upcoming registration's event that requires this field.
 type Field = { key: string; label: string; access: Access; fieldType: string; options: unknown; value: string; pending: string | null; level: "basic" | "detailed"; section: string; summary: boolean; requiredBy: string | null };
 type Guardian = { name: string | null; email: string; relationship: string | null; phone: string | null; receivesCommunications: boolean; extra?: Record<string, string> };
-export type EventRef = { name: string; startDate: string; endDate: string; kind: "event" | "membership"; membershipYear: number | null };
+// publicTitle: the event's own name for parents (2026-11-29) -- wins over "Členství <year>" and the name.
+export type EventRef = { name: string; publicTitle?: string | null; startDate: string; endDate: string; kind: "event" | "membership"; membershipYear: number | null };
 type DocFile = { id: string | null; date: string; person?: boolean } | null;
 // top: a field block shown at the top of the card (values only, e.g. "Člen Záře, nižší cena 3 000 Kč").
 type CardSection = { kind: "event" | "status" | "category" | "documents" | "resend" | "payment" | "fields"; title?: string | null; top?: boolean; items?: { label: string; value: string }[] };
@@ -177,7 +178,7 @@ export default function PortalApp({
   }, [embed, phase, registered, memberId, profileId]);
   const profileMember = data?.members.find((m) => m.id === profileId) ?? null;
 
-  const evName = (e: EventRef) => (e.kind === "membership" ? t("portal.membership", { year: String(e.membershipYear ?? "") }) : e.name);
+  const evName = (e: EventRef) => e.publicTitle || (e.kind === "membership" ? t("portal.membership", { year: String(e.membershipYear ?? "") }) : e.name);
   // Inactive people (slice 8 #2) sit in the folded "Neaktivní" section, not among the chips.
   const active = data?.members.filter((m) => !m.leftAt) ?? [];
   const inactive = data?.members.filter((m) => m.leftAt) ?? [];

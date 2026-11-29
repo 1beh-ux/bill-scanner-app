@@ -35,6 +35,9 @@ import { grantableModules, moduleChanges, PEOPLE_PARTS, sendsMail } from "@/lib/
 type EventDetail = {
   id: string;
   name: string;
+  // 2026-11-29: name for parents, QR payment message.
+  publicTitle?: string | null;
+  qrMessage?: string | null;
   isTest?: boolean;
   startDate: string;
   endDate: string;

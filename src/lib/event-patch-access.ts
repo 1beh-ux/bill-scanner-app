@@ -21,13 +21,13 @@ export const EVENT_PATCH_ACCESS: Record<string, "admin" | ModuleKey[]> = {
   autoAccept: "admin", portalInfo: "admin", paymentDocTypeId: "admin", bankCheckEnabled: "admin", bankAccountId: "admin",
   memberPriceCzk: "admin", nonMemberPriceCzk: "admin", registrationBankAccountNumber: "admin", registrationBankCode: "admin",
   vsYear: "admin", vsEventType: "admin", vsOrderInYear: "admin", vsMembershipFieldKey: "admin", vsMemberValues: "admin",
-  mailQuestionnaireUrl: "admin",
+  mailQuestionnaireUrl: "admin", qrMessage: "admin",
   // Operational settings of the bills list / export: anyone working with the receipts.
   billsListColumns: ["bills"], billsListPills: ["bills"], qrSizeMm: ["bills"], manifestCategoryMode: ["bills"],
   // The participants list's columns: whoever works with the roster.
   participantsListColumns: ["participants", "bills", "health", "mail"],
   // Veřejná přihláška (the public page): Účastníci / Vstupenky holders too.
-  publicRegistration: ["participants", "tickets"], publicSlug: ["participants", "tickets"], landingContent: ["participants", "tickets"],
+  publicRegistration: ["participants", "tickets"], publicSlug: ["participants", "tickets"], landingContent: ["participants", "tickets"], publicTitle: ["participants", "tickets"],
   publicHideHeader: ["participants", "tickets"], publicContactEmail: ["participants", "tickets"], publicAudience: ["participants", "tickets"],
   detailsAfterAcceptance: ["participants", "tickets"],
 };

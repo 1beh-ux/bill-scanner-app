@@ -18,7 +18,7 @@ export default function PublicRegistrationSettings({
   t,
 }: {
   eventId: string;
-  event: { publicRegistration: boolean; publicSlug: string | null; landingContent: string | null; publicHideHeader: boolean; publicContactEmail?: string | null; publicAudience?: string | null; detailsAfterAcceptance?: boolean; kind?: string; publicBaseUrl?: string | null; publicEmbedOrigins?: string[] };
+  event: { publicRegistration: boolean; publicSlug: string | null; landingContent: string | null; publicHideHeader: boolean; publicContactEmail?: string | null; publicAudience?: string | null; detailsAfterAcceptance?: boolean; kind?: string; publicBaseUrl?: string | null; publicEmbedOrigins?: string[]; publicTitle?: string | null; name?: string; membershipYear?: number | null };
   onSaved: () => void;
   t: (key: string, vars?: Record<string, string>) => string;
 }) {
@@ -26,6 +26,8 @@ export default function PublicRegistrationSettings({
   const [slug, setSlug] = useState(event.publicSlug ?? "");
   const [embedOpen, setEmbedOpen] = useState(false);
   const [content, setContent] = useState(event.landingContent ?? "");
+  // The name parents see in the portal and on this page (2026-11-29); empty = the default.
+  const [title, setTitle] = useState(event.publicTitle ?? "");
   const [hideHeader, setHideHeader] = useState(event.publicHideHeader);
   const [contact, setContact] = useState(event.publicContactEmail ?? "");
   const [audience, setAudience] = useState(event.publicAudience ?? "any");
@@ -40,7 +42,7 @@ export default function PublicRegistrationSettings({
     const res = await fetch(`/api/events/${eventId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ publicRegistration: on, publicSlug: slug.trim() || null, landingContent: content, publicHideHeader: hideHeader, publicContactEmail: contact.trim() || null, ...(event.kind !== "public_event" && { publicAudience: audience, detailsAfterAcceptance: later }) }),
+      body: JSON.stringify({ publicRegistration: on, publicSlug: slug.trim() || null, publicTitle: title.trim() || null, landingContent: content, publicHideHeader: hideHeader, publicContactEmail: contact.trim() || null, ...(event.kind !== "public_event" && { publicAudience: audience, detailsAfterAcceptance: later }) }),
     });
     setSaving(false);
     const err = res.ok ? null : ((await res.json().catch(() => ({}))) as { error?: string }).error;
@@ -91,6 +93,11 @@ export default function PublicRegistrationSettings({
             {t("publicSettings.hostHintLink")}
           </a>
         </span>
+      </label>
+      <label className="text-[13px] text-ink-secondary">
+        {t("publicSettings.publicTitle")}
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={event.kind === "membership" ? t("portal.membership", { year: String(event.membershipYear ?? "") }) : (event.name ?? "")} className={inputClass + " mt-1"} />
+        <span className="mt-1 block text-[11.5px]">{t("publicSettings.publicTitleHint")}</span>
       </label>
       <label className="text-[13px] text-ink-secondary">
         {t("publicSettings.landing")}

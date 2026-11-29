@@ -322,7 +322,7 @@ export async function portalData(scope: PortalScope) {
       registrations,
       history: own
         .filter((p) => !isCurrent(p.event))
-        .map((p) => ({ id: p.id, name: p.event.name, startDate: p.event.startDate, endDate: p.event.endDate, kind: p.event.kind, membershipYear: p.event.membershipYear, status: p.registrationStatus })),
+        .map((p) => ({ id: p.id, name: p.event.name, publicTitle: p.event.publicTitle, startDate: p.event.startDate, endDate: p.event.endDate, kind: p.event.kind, membershipYear: p.event.membershipYear, status: p.registrationStatus })),
     });
   }
 
@@ -341,6 +341,7 @@ export async function portalData(scope: PortalScope) {
       available.map(async ({ event: e, memberIds }) => ({
         id: e.id,
         name: e.name,
+        publicTitle: e.publicTitle,
         startDate: e.startDate,
         endDate: e.endDate,
         registrationDeadline: e.registrationDeadline,
@@ -506,7 +507,7 @@ export async function registrationCard(
 
   return {
     participantId: p.id,
-    event: { name: e.name, startDate: e.startDate, endDate: e.endDate, kind: e.kind, membershipYear: e.membershipYear, location: e.location, info: e.portalInfo },
+    event: { name: e.name, publicTitle: e.publicTitle, startDate: e.startDate, endDate: e.endDate, kind: e.kind, membershipYear: e.membershipYear, location: e.location, info: e.portalInfo },
     status: p.registrationStatus,
     state: registrationState({
       accepted,
@@ -697,6 +698,7 @@ async function portalTicketEvents(scope: PortalScope) {
       return {
         id: e.id,
         name: e.name,
+        publicTitle: e.publicTitle,
         startDate: e.startDate,
         endDate: e.endDate,
         location: e.location,

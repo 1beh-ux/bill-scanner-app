@@ -41,7 +41,7 @@ export default function ParticipantApp({ token, org, strings }: { token: string;
     if (embed && phase !== "loading") postScrollTop();
   }, [embed, phase]);
 
-  const evName = (e: EventRef) => (e.kind === "membership" ? t("portal.membership", { year: String(e.membershipYear ?? "") }) : e.name);
+  const evName = (e: EventRef) => e.publicTitle || (e.kind === "membership" ? t("portal.membership", { year: String(e.membershipYear ?? "") }) : e.name);
 
   return (
     <div className="pub-container mx-auto w-full max-w-3xl p-4 pb-16">
