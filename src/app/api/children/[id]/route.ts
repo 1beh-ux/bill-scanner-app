@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { profileCalculated } from "@/lib/calculated-display";
+import { deletePerson, personDeletePreview } from "@/lib/person-delete";
 import { ALLERGEN_CODES, cleanCodes } from "@/lib/kitchen/allergens";
 import { dietCodesOf } from "@/lib/kitchen/server";
 import { categoryFor, readPriceRules } from "@/lib/price-rules";
@@ -144,4 +145,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   return NextResponse.json({ error: "bad_request" }, { status: 400 });
+}
+
+// Smazat osobu (2026-11-29): ?preview=1 lists what goes with the person; without it deletes them and all of it.
+// Organization admins only (requireAdmin), body { confirm: true } so a stray request can't delete.
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const { error } = await requireAdmin(id);
+  if (error) return error;
+  const preview = await personDeletePreview(id);
+  if (!preview) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  if (req.nextUrl.searchParams.get("preview") === "1") return NextResponse.json({ preview });
+  const body = await req.json().catch(() => ({}));
+  if (body?.confirm !== true) return NextResponse.json({ error: "confirm_required", preview }, { status: 400 });
+  await deletePerson(id);
+  return NextResponse.json({ ok: true });
 }

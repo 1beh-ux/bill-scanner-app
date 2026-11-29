@@ -55,7 +55,8 @@ export default function ChildrenPage() {
   const [linkInput, setLinkInput] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Lidé (slice 3 A): children stay the default view; adults are members too.
-  const [who, setWho] = useState<"children" | "adults" | "external" | "all">("children");
+  // 2026-11-29: everybody by default (children, adults, outside the organization).
+  const [who, setWho] = useState<"children" | "adults" | "external" | "all">("all");
   // Yearly invitation filters (slice 4 #12); "" = any.
   const [memberYear, setMemberYear] = useState("");
   const [eventId, setEventId] = useState("");
@@ -347,7 +348,7 @@ export default function ChildrenPage() {
             </section>
           )}
 
-          <Families people={data.children} match={match} onChanged={load} />
+          <Families people={data.children} match={match} onChanged={load} searching={query.trim().length > 0} />
 
           <section>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

@@ -80,6 +80,20 @@ export async function loadScope(token: string): Promise<PortalScope | null> {
   };
 }
 
+/** The admin's preview (2026-11-29): a person (child id) or a family ("f_<familyId>") as its portal shows them. */
+export async function loadScopeById(target: string): Promise<PortalScope | null> {
+  if (target.startsWith("f_")) {
+    const family = await prisma.family.findUnique({
+      where: { id: target.slice(2) },
+      include: { members: { include: { guardians: true }, orderBy: [{ isAdult: "desc" }, { dateOfBirth: "asc" }, { name: "asc" }] } },
+    });
+    if (!family || family.members.length === 0) return null;
+    return { kind: "family", id: family.id, subject: `f_${family.id}`, name: family.name, organizationId: family.organizationId, members: family.members, gateFailures: family.portalGateFailures, gateWindowStart: family.portalGateWindowStart };
+  }
+  const child = await prisma.child.findUnique({ where: { id: target }, include: { guardians: true } });
+  return child ? { kind: "child", id: child.id, subject: child.id, name: child.name, organizationId: child.organizationId, members: [child], gateFailures: child.portalGateFailures, gateWindowStart: child.portalGateWindowStart } : null;
+}
+
 /**
  * Token -> scope, or the error response. Unknown token = a bare 404 (no hint
  * whether it ever existed). `gated`: also require this device's birth-date

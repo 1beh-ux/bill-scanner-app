@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { useCollapsed } from "@/lib/use-collapsed";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n";
@@ -26,8 +29,12 @@ const btn = "rounded-lg border border-mist px-3 py-1.5 text-[13px] text-ink hove
 const date = (d: string | null) => (d ? new Date(d).toLocaleDateString("cs-CZ", { timeZone: "UTC" }) : "—");
 const personLabel = (c: { name: string; dateOfBirth: string | null }) => `${c.name} (${date(c.dateOfBirth)})`;
 
-export default function Families({ people, match, onChanged }: { people: FamilyPerson[]; match: (name: string) => boolean; onChanged: () => void }) {
+export default function Families({ people, match, onChanged, searching = false }: { people: FamilyPerson[]; match: (name: string) => boolean; onChanged: () => void; searching?: boolean }) {
   const { t } = useTranslations();
+  // 2026-11-29: the whole Rodiny block folds (folded by default, remembered); a search opens it on its own.
+  // (The remembered set holds "open" when unfolded by hand.)
+  const [unfolded, toggleFold] = useCollapsed("lide:families");
+  const open = searching || unfolded.has("open");
   const router = useRouter();
   const confirm = useConfirm();
   const [data, setData] = useState<Data | null>(null);
@@ -92,8 +99,24 @@ export default function Families({ people, match, onChanged }: { people: FamilyP
   const families = data.families.filter((f) => match(f.name) || f.members.some((m) => match(m.name)));
   const suggestions = data.suggestions.filter((s) => s.members.some((m) => match(m.name)));
 
+  const summary = [
+    t("families.summaryCount", { count: String(data.families.length) }),
+    data.review.length > 0 && t("families.summaryReview", { count: String(data.review.length) }),
+    data.suggestions.length > 0 && t("families.summarySuggested", { count: String(data.suggestions.length) }),
+  ].filter(Boolean).join(" · ");
+  const header = (
+    <button type="button" onClick={() => toggleFold("open")} aria-expanded={open} className="flex items-center gap-2 text-left">
+      <ChevronRight size={16} className={"text-ink-secondary transition-transform " + (open ? "rotate-90" : "")} aria-hidden="true" />
+      <span className="text-[15px] font-semibold text-ink">{t("families.blockTitle")}</span>
+      <span className="text-[12.5px] text-ink-secondary">{summary}</span>
+      {searching && <span className="text-[12px] text-ink-secondary">({t("families.openBySearch")})</span>}
+    </button>
+  );
+  if (!open) return <section className="rounded-lg border border-mist px-3 py-2">{header}</section>;
+
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-8 rounded-lg border border-mist p-3">
+      {header}
       {message && <p className="text-[13px] text-ink">{message}</p>}
       {data.review.length > 0 && (
         <section>
@@ -175,6 +198,9 @@ export default function Families({ people, match, onChanged }: { people: FamilyP
                     onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== f.name && post({ action: "rename", familyId: f.id, name: e.target.value })}
                     className={inputClassSm + " min-w-0 flex-1 font-medium"}
                   />
+                  <Link href={`/children/nahled/f_${f.id}`} className="text-[12.5px] text-ember hover:underline">
+                    {t("portalPreview.open")}
+                  </Link>
                   <button
                     disabled={busy}
                     onClick={async () => (await confirm({ message: t("families.deleteConfirm", { name: f.name }), danger: true })) && post({ action: "delete", familyId: f.id })}

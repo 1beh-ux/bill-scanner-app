@@ -16,7 +16,7 @@ import { detailsDocuments } from "@/lib/details-documents";
 import { currentConditions } from "@/lib/automation";
 import { requiredEventFields, templateRules } from "@/lib/portal-server";
 import { askedFields } from "@/lib/registration-fields";
-import { calcDeps, readCalcSpec } from "@/lib/field-calc";
+import { calcSource, isCalculatedField } from "@/lib/calculated-display";
 import { readProfileSections } from "@/lib/portal-rules";
 import { guardianSlotValues } from "@/lib/field-resolver";
 import { guardianSlots as clampSlots } from "@/lib/org-features";
@@ -26,7 +26,8 @@ export type ExportKind = "participants" | "bills";
 // used: worth exporting in this event (2026-11-27) -- a new export starts with these ticked.
 // group (2026-11-29): the picker's section, as elsewhere -- basic / detailed / the organization's profile
 // sections / event / guardians / calculated / registration & documents; calc: "calculated from" for the hover.
-export type ExportColumn = { key: string; label: string; used?: boolean; group?: string; calc?: string };
+export type ExportColumn = { key: string; label: string; used?: boolean; group?: string; calc?: CalcInfoOut };
+type CalcInfoOut = { kind: string; from: string; how: Record<string, string> };
 export type ExportGroup = { id: string; label: string };
 
 const DOC_TEXT = { received: "přijato", pending: "ke kontrole", rejected: "zamítnuto", none: "chybí" } as const;
@@ -77,7 +78,6 @@ export async function availableColumns(eventId: string, kind: ExportKind): Promi
   const sections = readProfileSections(orgRow.portalProfileSections);
   const tpl = new Map(templates.map((t) => [t.key, t]));
   const sectionLabel = new Map(sections.map((s) => [s.key, s.label]));
-  const labelOf = new Map(fields.map((f) => [f.key, f.label]));
   const groupOf = (f: (typeof fields)[number]): string => {
     if (f.kind === "computed" || f.fieldType === "calculated" || f.fieldType === "composite") return "calculated";
     if (f.kind === "guardian") return "guardians";
@@ -88,10 +88,8 @@ export async function availableColumns(eventId: string, kind: ExportKind): Promi
     if (t.profileSection && sectionLabel.has(t.profileSection)) return `s:${sectionLabel.get(t.profileSection)}`;
     return t.level === "detailed" ? "detailed" : "basic";
   };
-  const calcFrom = (f: (typeof fields)[number]) => {
-    const spec = readCalcSpec(f.fieldType, f.options);
-    return spec ? calcDeps(spec).map((k) => labelOf.get(k) ?? k).join(", ") : f.kind === "computed" ? "" : undefined;
-  };
+  // The calculated mark's hover (calculated-display.ts): what from and how.
+  const calcFrom = (f: (typeof fields)[number]) => (isCalculatedField(f) ? calcSource(f, fields) : undefined);
   return [
     { key: "status", label: "Přihláška", used: true, group: "registration" },
     { key: "complete", label: "Kompletní", used: true, group: "registration" },

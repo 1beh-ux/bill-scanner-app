@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { conditionLabel, type AutomationView } from "@/components/events/AutomationSettings";
+import { CalcMark, type CalcInfo } from "@/components/fields/CalcValue";
 
 // Nastavení akce -> Připojení (2026-11-27, src/lib/sheet-export.ts): Google Sheets kept up to date from the app --
 // participants or bills, the chosen columns in order, on a schedule and/or when participants reach a condition.
 type T = (key: string, vars?: Record<string, string>) => string;
-type Column = { key: string; label: string; used?: boolean; group?: string; calc?: string };
+type Column = { key: string; label: string; used?: boolean; group?: string; calc?: CalcInfo };
 type Group = { id: string; label: string };
 type Export = { id: string; name: string; kind: "participants" | "bills"; sheetUrl: string | null; columns: string[]; headers?: Record<string, string> | null; everyHours: number | null; dailyAt: string | null; conditions: string[]; active: boolean; lastRunAt: string | null; lastError: string | null };
 type View = AutomationView & { exports: Export[]; columns: { participants: Column[]; bills: Column[] }; groups: { participants: Group[]; bills: Group[] } };
@@ -56,12 +57,7 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
   const label = (k: string) => all.find((c) => c.key === k)?.label ?? k;
   const colOf = (k: string) => all.find((c) => c.key === k);
   // The calculated mark: "ƒ", hover = what it's calculated from.
-  const calcMark = (c?: Column) =>
-    c?.calc !== undefined && (
-      <span title={c.calc ? t("sheetExports.calcFrom", { from: c.calc }) : t("sheetExports.calcBuiltin")} className="cursor-help rounded bg-mist/60 px-1 text-[10.5px] text-ink-secondary">
-        ƒ
-      </span>
-    );
+  const calcMark = (c?: Column) => c?.calc && <CalcMark info={c.calc} t={t} />;
   const q = search.trim().toLowerCase();
   const rest = all.filter((c) => !chosen.includes(c.key) && (!q || c.label.toLowerCase().includes(q)));
   const groups = draft ? data.groups[draft.kind] : [];

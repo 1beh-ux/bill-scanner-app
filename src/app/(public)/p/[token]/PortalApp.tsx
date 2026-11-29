@@ -120,12 +120,16 @@ export default function PortalApp({
   embed = false,
   help,
   strings,
+  previewApi,
 }: {
   token: string;
   org: PublicOrg;
   embed?: boolean;
   help?: { recovery: boolean; joinHref: string | null };
   strings: Record<string, string>;
+  // "Zobrazit jako rodič" (2026-11-29): the admin's read-only preview -- data from /api/portal-preview/<target>,
+  // every write refused before it leaves the browser (embed-client.ts), and that address has no write routes.
+  previewApi?: string;
 }) {
   const t = useCallback(
     (key: string, vars?: Record<string, string>) => {
@@ -135,7 +139,7 @@ export default function PortalApp({
     },
     [strings]
   );
-  const api = `/api/portal/${token}`;
+  const api = previewApi ?? `/api/portal/${token}`;
   const [phase, setPhase] = useState<"loading" | "gate" | "ready" | "unavailable">("loading");
   const [data, setData] = useState<Data | null>(null);
   const [memberId, setMemberId] = useState<string | null>(null);

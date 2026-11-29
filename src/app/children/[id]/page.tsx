@@ -1,4 +1,5 @@
 "use client";
+import type { PersonDeletePreview } from "@/lib/person-delete";
 import CalcValue from "@/components/fields/CalcValue";
 import AdultFoodCard from "@/components/adults/AdultFoodCard";
 
@@ -68,6 +69,7 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
   const { t, role, roleLoaded } = useTranslations();
   const router = useRouter();
   const confirm = useConfirm();
+  const [deletePreview, setDeletePreview] = useState<PersonDeletePreview | null>(null);
   const [data, setData] = useState<Detail | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -225,6 +227,10 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
             <button onClick={copyLink} disabled={saving} className={btn}>
               {t("childProfile.copyLink")}
             </button>
+            {/* Read-only preview of what the parents see (a family member: the family's portal). */}
+            <Link href={`/children/nahled/${data.family ? `f_${data.family.id}` : id}`} className={btn}>
+              {t("portalPreview.open")}
+            </Link>
             {data.portalUrl && (
               <button onClick={regenerate} disabled={saving} className={btn}>
                 {t("childProfile.newLink")}
@@ -391,6 +397,59 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
             )}
           </div>
         </div>
+        {/* Smazat osobu (2026-11-29, admins): what goes with them first, then a second confirmation. */}
+        <section className="mt-10 rounded-lg border border-red-300 p-3">
+          <h2 className="text-[14px] font-semibold text-red-700">{t("personDelete.title")}</h2>
+          <p className="mb-2 text-[12.5px] text-ink-secondary">{t("personDelete.hint")}</p>
+          {deletePreview ? (
+            <div className="flex flex-col gap-2 text-[13px] text-ink">
+              <p>{t("personDelete.willDelete")}</p>
+              <ul className="list-disc pl-5">
+                {deletePreview.registrations.map((r) => (
+                  <li key={r.id}>
+                    {t("personDelete.registration")}{" "}
+                    <Link href={`/events/${r.eventId}/participants/${r.id}`} className="text-ember hover:underline">{r.eventName}</Link>
+                    {r.isTest && ` (${t("personDelete.test")})`}
+                  </li>
+                ))}
+                {(["documents", "guardians", "emailLogs", "pendingChanges"] as const).filter((k) => deletePreview[k] > 0).map((k) => (
+                  <li key={k}>{t(`personDelete.${k}`, { n: String(deletePreview[k]) })}</li>
+                ))}
+                {deletePreview.linkedPayers + deletePreview.vehicles > 0 && <li>{t("personDelete.unlinked", { n: String(deletePreview.linkedPayers + deletePreview.vehicles) })}</li>}
+                {deletePreview.family && <li>{t("personDelete.family", { name: deletePreview.family })}</li>}
+              </ul>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={async () => {
+                    if (!(await confirm({ message: t("personDelete.confirm", { name: data.name }), danger: true }))) return;
+                    setSaving(true);
+                    const res = await fetch(`/api/children/${id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: true }) });
+                    setSaving(false);
+                    if (res.ok) router.push("/children");
+                    else setMessage(t("personDelete.failed"));
+                  }}
+                  className="rounded-lg bg-red-600 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  {t("personDelete.button")}
+                </button>
+                <button type="button" onClick={() => setDeletePreview(null)} className="rounded-lg border border-mist px-3 py-1.5 text-[13px] text-ink hover:bg-paper-2">{t("common.cancel")}</button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await fetch(`/api/children/${id}?preview=1`, { method: "DELETE" });
+                if (res.ok) setDeletePreview((await res.json()).preview);
+              }}
+              className="rounded-lg border border-red-300 px-3 py-1.5 text-[13px] text-red-700 hover:bg-red-50"
+            >
+              {t("personDelete.check")}
+            </button>
+          )}
+        </section>
       </div>
     </div>
   );

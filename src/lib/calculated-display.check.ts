@@ -11,11 +11,12 @@ const tpl = [
 ];
 const child = { name: "A B", firstName: "A", lastName: "B", dateOfBirth: new Date("2010-06-15"), fieldValues: { ulice: "Hlavní 1", mesto: "Brno" }, isAdult: false };
 const r = profileCalculated(tpl, child, new Date("2026-11-29"));
-assert.deepEqual(r.vek_b, { value: "16", kind: "age", from: "Datum narození" });
-assert.deepEqual(r.adresa, { value: "Hlavní 1, Brno", kind: "join", from: "Ulice, Město" });
+assert.deepEqual(r.vek_b, { value: "16", kind: "age", from: "Datum narození", how: { asOf: "event_start" } });
+assert.deepEqual(r.adresa, { value: "Hlavní 1, Brno", kind: "join", from: "Ulice, Město", how: { sep: ", " } });
 assert.equal(profileCalculated(tpl, { ...child, dateOfBirth: null }, new Date("2026-11-29")).vek_b.value, "");
 const p = participantCalculated([...tpl, { key: "price", label: "Cena", fieldType: "text", kind: "computed" }], { vek_b: "12", price: "600 Kč" });
 assert.equal(p.vek_b.value, "12");
-assert.deepEqual(p.price, { value: "600 Kč", kind: "app", from: "" });
+assert.deepEqual(p.price, { value: "600 Kč", kind: "app", from: "", how: { id: "other" } });
+assert.equal(participantCalculated([{ key: "p", label: "Cena", fieldType: "text", kind: "computed", computedType: "effective_price" }], {}).p.how?.id, "price");
 assert.ok(!("ulice" in p));
 console.log("calculated display ok");

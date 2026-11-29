@@ -31,7 +31,14 @@ export const portalFetch = (token: string) => (url: string, init?: RequestInit) 
 /** The token of a /api/portal/<token>/… or /api/public/u/<token>/… (a participant's page) URL. */
 export const apiToken = (url: string) => /\/api\/(?:portal|public\/u)\/([^/?#]+)/.exec(url)?.[1] ?? "";
 
-/** fetch for such a URL, with the stored gate value of its token. */
+export const PREVIEW_API = "/api/portal-preview/";
+export const PREVIEW_BLOCKED_EVENT = "portal-preview-blocked";
+
+/** fetch for such a URL, with the stored gate value of its token. The admin's preview never writes (2026-11-29). */
 export function portalApiFetch(url: string, init?: RequestInit) {
+  if (url.startsWith(PREVIEW_API) && (init?.method ?? "GET").toUpperCase() !== "GET") {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(PREVIEW_BLOCKED_EVENT));
+    return Promise.resolve(new Response(JSON.stringify({ error: "preview" }), { status: 403, headers: { "Content-Type": "application/json" } }));
+  }
   return portalFetch(apiToken(url))(url, init);
 }
