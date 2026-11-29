@@ -8,7 +8,7 @@
   3. **Sending:** Lidé → Poslat offers only the portal link and the invitation, not your own templates.
 
 ## Proposal
-1. **Lidé → Import údajů** (people-data import):
+1. **Pole → Import údajů do profilů** (people-data import; in the Pole section, so Lidé stays just the people database — owner, 2026-11-29):
    - Upload a Google Sheet or CSV.
    - Match each row to a person by **first name + surname + date of birth**. Without a date of birth, by name only, and only when it's unambiguous. Unmatched and ambiguous rows are listed; nothing is created silently.
    - Map columns to **organization fields** (any field, including a new one created on the spot, e.g. "Člen rady PS 2027", Ano/Ne). The same mapping UI as the event import.
@@ -25,6 +25,7 @@
    - A preview for one real person, as today. Nothing goes out until Odeslat + confirm.
 4. **Combining fields** for selection is the filter (AND). If you need OR later, e.g. "Rada OR Vedoucí", it would be a "saved group" — not now.
 
-## Open questions
-1. Matching without a date of birth: allow by name when unambiguous? (Proposal: yes, listed for a check.)
-2. "Vyčistit u ostatních": an option per import (proposal), or always?
+## Decisions (owner, 2026-11-29)
+1. Matching without a date of birth: **yes, by name when unambiguous** (listed for a check).
+2. "Vyčistit u ostatních": **an option per import.**
+3. The import lives in **Pole**, not Lidé.

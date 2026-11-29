@@ -123,10 +123,10 @@ Status: **analysis + proposal only, no code**. A design to look at and edit: see
 - Today's separate A layout and B's per-event "Upravit rozvržení" for fields: replaced by the one section configuration.
 - The mismatch of categories between pages.
 
-### Open questions
-1. Who may edit organization fields from an event context: Účastníci access, or only admins? Proposal: Účastníci for fields that event uses, admin for the rest.
-2. Keep B's per-event section layout at all? Proposal: keep only "which sections to show in this event" (hide/show), not a full separate layout.
-3. Health: inside the page (sections) plus the separate working page C for plans and incidents? Proposal: yes.
+### Decisions (owner, 2026-11-29)
+1. Editing organization fields from an event context: **Účastníci access for the fields that event uses, admin for the rest.**
+2. B's per-event layout: **keep only which sections an event shows (show / hide)**, no separate full layout.
+3. Health inside the page vs the separate Zdraví working page: **decide later from the designs** (both drawn).
 
 ## 5. Design
 An editable design mock (Claude Design) with the views side by side:
