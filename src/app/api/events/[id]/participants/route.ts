@@ -51,7 +51,8 @@ export async function GET(
   ]);
   // Composite ("složené") and calculated fields (Členství (rok akce), cena, VS...) aren't stored -- computed
   // here so they work as columns (the QR image never is a column).
-  const composites = activeFields.filter((f) => (f.fieldType === "composite" || (f.kind === "computed" && f.fieldType !== "image")) && allowedKeys.has(f.key));
+  // 2026-11-29: the Fields Manager's calculated fields too (age, joins, contact...) -- they were always empty here.
+  const composites = activeFields.filter((f) => (f.fieldType === "composite" || f.fieldType === "calculated" || (f.kind === "computed" && f.fieldType !== "image")) && allowedKeys.has(f.key));
   // Computed columns (price/variable symbol) reuse the same formulas as
   // document merge -- resolved here, not lazily on the client, so the
   // roster's optional "computed" columns (see fixed-participant-fields.ts)
