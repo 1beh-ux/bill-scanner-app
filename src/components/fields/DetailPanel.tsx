@@ -169,6 +169,28 @@ function FieldPanel({ overview, docs, field, onChanged, onPatch, onOpenTab, onRe
           </label>
         )}
         {field.fromTemplate && (
+          <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        {/* The one field structure (2026-11-30): one section per field; its level follows the section
+            (Pole → Struktura defines them). */}
+        <label>
+          {t("fieldsManager.panel.section")}{" "}
+          <select
+            value={field.profileSection && structure.some((x) => !x.builtin && x.key === field.profileSection) ? field.profileSection : (field.level ?? "basic")}
+            onChange={(e) => {
+              const sec = structure.find((x) => x.key === e.target.value);
+              if (!sec) return;
+              onPatch(field.key, { profileSection: sec.builtin ? null : sec.key, level: sec.level }, { profileSection: field.profileSection, level: field.level });
+            }}
+            className={input}
+          >
+            {structure.map((x) => (
+              <option key={x.key} value={x.key}>{x.label}</option>
+            ))}
+          </select>
+        </label>
+          </div>
+        )}
+        {field.fromTemplate && (
           <>
             <label className="flex items-center gap-2">
               {/* A calculated field is shown read-only (worked out live from the other answers); others can be edited. */}
@@ -185,24 +207,7 @@ function FieldPanel({ overview, docs, field, onChanged, onPatch, onOpenTab, onRe
                     ))}
                   </select>
                 </label>
-                {/* The one field structure (2026-11-30): one section per field; its level follows the section
-                    (Pole → Struktura defines them). */}
-                <label>
-                  {t("fieldsManager.panel.section")}{" "}
-                  <select
-                    value={field.profileSection && structure.some((x) => !x.builtin && x.key === field.profileSection) ? field.profileSection : (field.level ?? "basic")}
-                    onChange={(e) => {
-                      const sec = structure.find((x) => x.key === e.target.value);
-                      if (!sec) return;
-                      onPatch(field.key, { profileSection: sec.builtin ? null : sec.key, level: sec.level }, { profileSection: field.profileSection, level: field.level });
-                    }}
-                    className={input}
-                  >
-                    {structure.map((x) => (
-                      <option key={x.key} value={x.key}>{x.label}</option>
-                    ))}
-                  </select>
-                </label>
+
               </div>
             )}
           </>

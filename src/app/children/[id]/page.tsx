@@ -1,7 +1,7 @@
 "use client";
-import ProfileGroups, { shownGroupCards, type GField } from "@/components/person/ProfileGroups";
-import PersonLayout from "@/components/person/PersonLayout";
-import FieldOrderPanel from "@/components/person/FieldOrderPanel";
+import ProfileGroups, { groupFields, shownGroupCards, structureOf, type GField } from "@/components/person/ProfileGroups";
+import { saveFieldOrder } from "@/components/person/save-field-order";
+import PersonLayout, { type LayoutGroup } from "@/components/person/PersonLayout";
 import { PersonBlocksOrNone, RegistrationOrNone, cardTitles, pick, saveViewLayout } from "@/components/person/layout-helpers";
 import type { PendingChange } from "@/components/children/PendingChanges";
 import { allows, contextList, resolveView, showsBlock, type LayoutEntry, type ViewContext, type ViewsSetting } from "@/lib/person-view";
@@ -71,7 +71,6 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
   const [ctxId, setCtxId] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [viewCtx, setViewCtx] = useState<ViewContext>("org");
-  const [ordering, setOrdering] = useState(false);
   // The engine's "Vše o osobě" view (organization settings, 2026-11-30).
   const [orgViews, setOrgViews] = useState<ViewsSetting>({});
   useEffect(() => {
@@ -186,6 +185,14 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
     return res.ok;
   }
   // Reordering (admin): the order + section of every field and the sections' order -- the organization's settings.
+  // Fields dragged on the page → the organization's structure (fields' order / sections, the sections' order).
+  async function saveFields(order: { key: string; section: string }[], secOrder: string[]) {
+    const struct = structureOf(data!.sections ?? [], t);
+    const ordered = [...secOrder.map((k) => struct.find((s) => s.key === k)).filter((s): s is NonNullable<typeof s> => !!s), ...struct.filter((s) => !secOrder.includes(s.key))];
+    const ok = await saveFieldOrder(order, ordered, data!.fields);
+    await load();
+    return ok;
+  }
   // The page's layout → the organization's view settings (one source with Pohledy na osobu).
   async function saveLayout(layout: LayoutEntry[]) {
     const ok = await saveViewLayout("org", null, orgViews, viewCtx, layout);
@@ -237,11 +244,6 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
           <button onClick={copyLink} disabled={saving} className={btn}>
             {t("childProfile.copyLink")}
           </button>
-          {allows(view, "reorder") && (
-            <button type="button" onClick={() => setOrdering(true)} className={btn}>
-              ⇅ {t("person.reorder")}
-            </button>
-          )}
           <button type="button" onClick={() => setSettingsOpen((o) => !o)} aria-expanded={settingsOpen} className={btn}>
             ⋯ {t("person.settings")}
           </button>
@@ -316,7 +318,6 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
           </div>
         )}
 
-        {ordering && <FieldOrderPanel fields={profileFields} sections={data.sections ?? []} onDone={async (ok) => (setOrdering(false), ok && (await load()))} />}
         {!sel && view.base !== "org" && <p className="rounded-lg border border-mist px-3 py-2 text-[13px] text-ink-secondary">{t("person.pickEventHint")}</p>}
         <RegistrationOrNone sel={sel} view={view} templateKeys={templateKeys}>
           {(reg) => (
@@ -346,8 +347,12 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
                     </div>
                   ) : null,
                 };
-                const shown = Object.fromEntries(Object.entries(cards).filter(([k, v]) => v != null && (k.startsWith("group:") || k === "delete" || showsBlock(view, k as never))));
-                return <PersonLayout view={view} cards={shown} titles={{ ...Object.fromEntries(groups.map((g) => [g.id, g.title])), ...cardTitles(t) }} canEdit onSave={saveLayout} />;
+                const shownIds = new Set(groups.map((g) => g.id));
+              const layoutGroups: LayoutGroup[] = groupFields(profileFields.filter((f) => !f.builtin), data.sections ?? [], t)
+                .map((g) => ({ id: `group:${g.id}`, title: g.title, fields: g.items.map((f) => ({ key: f.key, label: f.label, hidden: f.portalAccess === "hidden" })) }))
+                .filter((g) => shownIds.has(g.id));
+              const shown = Object.fromEntries(Object.entries(cards).filter(([k, v]) => v != null && (k.startsWith("group:") || k === "delete" || showsBlock(view, k as never))));
+                return <PersonLayout view={view} cards={shown} titles={{ ...Object.fromEntries(groups.map((g) => [g.id, g.title])), ...cardTitles(t) }} canEdit onSave={saveLayout} groups={allows(view, "reorder") ? layoutGroups : []} onSaveFields={saveFields} />;
               }}
             </PersonBlocksOrNone>
           )}

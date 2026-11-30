@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "@/lib/i18n";
 import { BLOCKS, FUNCTIONS, DEFAULTS, columnsOf, contextList, resolveView, type LayoutEntry, type ViewContext, type ViewsSetting } from "@/lib/person-view";
 import DragColumns, { moveItem } from "@/components/person/DragColumns";
-import FieldOrderPanel from "@/components/person/FieldOrderPanel";
-import { groupFields, structureOf, type StructSection } from "@/components/person/ProfileGroups";
+import { structureOf, type StructSection } from "@/components/person/ProfileGroups";
 
 // Pole → Pohledy na osobu (2026-11-30, src/lib/person-view.ts): what the one person page shows and allows in each
 // context -- the organization's defaults, or this event's override (only what it changes) -- and own views (e.g.
@@ -23,12 +22,6 @@ export default function ViewSettings({ eventId }: { eventId: string | null }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
-  const [ordering, setOrdering] = useState(false);
-  const loadMeta = () =>
-    fetch(`/api/person-view${eventId ? `?eventId=${eventId}` : ""}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: Meta | null) => d && setMeta(d))
-      .catch(() => {});
 
   useEffect(() => {
     fetch(`/api/person-view${eventId ? `?eventId=${eventId}` : ""}`)
@@ -122,7 +115,6 @@ export default function ViewSettings({ eventId }: { eventId: string | null }) {
       )}
       {/* Co se zobrazí (2026-11-30): every card in its column and order -- tick = shown, drag = order / column
           (a dashed box shows where it lands). The same layout the person page edits with "Upravit rozvržení". */}
-      {ordering && <FieldOrderPanel fields={meta.templates} sections={meta.sections} onDone={async (ok) => (setOrdering(false), ok && (await loadMeta()))} />}
       <fieldset className="flex flex-col gap-2 rounded-lg border border-mist p-3 text-[13px]">
         <legend className="px-1 text-[12px] font-semibold uppercase tracking-wide text-ink-secondary">{t("viewSettings.blocks")}</legend>
         <p className="text-[12px] text-ink-secondary">{t("viewSettings.layoutHint")}</p>
@@ -152,7 +144,7 @@ export default function ViewSettings({ eventId }: { eventId: string | null }) {
           }}
         />
       </fieldset>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4">
         <fieldset className="flex flex-col gap-1 rounded-lg border border-mist p-3 text-[13px]">
           <legend className="px-1 text-[12px] font-semibold uppercase tracking-wide text-ink-secondary">{t("viewSettings.blocks")}</legend>
           <span className="mt-1 text-[11.5px] font-semibold text-ink-secondary">{t("viewSettings.blocksData")}</span>
@@ -199,23 +191,7 @@ export default function ViewSettings({ eventId }: { eventId: string | null }) {
           ))}
           <p className="mt-1 text-[11.5px] text-ink-secondary">{t("viewSettings.modulesHint")}</p>
         </fieldset>
-        <fieldset className="flex max-h-[32rem] flex-col gap-1 overflow-auto rounded-lg border border-mist p-3 text-[13px]">
-          <legend className="px-1 text-[12px] font-semibold uppercase tracking-wide text-ink-secondary">{t("viewSettings.fields")}</legend>
-          <button type="button" onClick={() => setOrdering(true)} className={btn + " mb-1 self-start"}>
-            ⇅ {t("person.reorder")}
-          </button>
-          {groupFields(meta.templates, meta.sections, t).filter((g) => g.items.length).map((g) => (
-            <div key={g.id} className="flex flex-col gap-1">
-              <span className="mt-2 text-[11.5px] font-semibold text-ink-secondary">{g.title}</span>
-              {g.items.map((f) => (
-                <label key={f.key} className="flex items-start gap-2">
-                  <input type="checkbox" className="mt-0.5" checked={!effective.hiddenFields.includes(f.key)} onChange={(e) => setList("hiddenFields", f.key, e.target.checked)} />
-                  <span className="[overflow-wrap:anywhere]">{f.label}</span>
-                </label>
-              ))}
-            </div>
-          ))}
-        </fieldset>
+
       </div>
       <div className="flex items-center gap-2">
         <button type="button" onClick={save} disabled={saving} className={btnPrimary}>

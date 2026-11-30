@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "@/lib/i18n";
 import type { FmOverview, OvField } from "./types";
 
@@ -26,6 +26,10 @@ export default function FieldsTable({ overview, selected, onSelect, onPatch, onC
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState<{ col: string; value: string }>({ col: "", value: "" });
   const [msg, setMsg] = useState<string | null>(null);
+  const [structure, setStructure] = useState<{ key: string; label: string; level: "basic" | "detailed"; builtin?: boolean }[]>([]);
+  useEffect(() => {
+    fetch("/api/organizations/profile-sections").then((r) => (r.ok ? r.json() : null)).then((d) => d && setStructure(d.structure)).catch(() => {});
+  }, [overview]);
   const yes = t("fieldsManager.yes");
   const no = t("fieldsManager.no");
   const yn = (b: boolean) => (b ? "1" : "0");
@@ -52,18 +56,19 @@ export default function FieldsTable({ overview, selected, onSelect, onPatch, onC
         options: ["edit", "approval", "read", "hidden"].map((a) => ({ value: a, label: t(`fieldsManager.portalAccess.${a}`) })),
       },
       {
-        id: "level",
-        label: t("fieldsManager.panel.level"),
-        value: (f) => f.level ?? "",
-        can: (f) => f.fromTemplate && !!f.portalAccess && f.portalAccess !== "hidden",
-        body: (_f, v) => ({ level: v }),
-        options: [
-          { value: "basic", label: t("fieldsManager.groupBasic") },
-          { value: "detailed", label: t("fieldsManager.groupDetailed") },
-        ],
+        // The one field structure (2026-11-30): the field's section (Pole → Struktura); its level follows it.
+        id: "section",
+        label: t("fieldsManager.panel.section"),
+        value: (f) => (f.profileSection && structure.some((x) => !x.builtin && x.key === f.profileSection) ? f.profileSection : (f.level ?? "basic")),
+        can: (f) => f.fromTemplate,
+        body: (_f, v) => {
+          const sec = structure.find((x) => x.key === v);
+          return sec ? { profileSection: sec.builtin ? null : sec.key, level: sec.level } : {};
+        },
+        options: structure.map((x) => ({ value: x.key, label: x.label })),
       },
     ],
-    [t],
+    [t, structure],
   );
   const needle = q.trim().toLocaleLowerCase("cs");
   const rows = overview.fields.filter(

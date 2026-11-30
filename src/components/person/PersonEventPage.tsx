@@ -8,9 +8,9 @@ import { useTranslations } from "@/lib/i18n";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { composeHref } from "@/lib/compose-handoff";
 import { allows, contextList, resolveView, showsBlock, type LayoutEntry, type ViewContext, type ViewsSetting } from "@/lib/person-view";
-import ProfileGroups, { shownGroupCards, type GField } from "@/components/person/ProfileGroups";
-import PersonLayout from "@/components/person/PersonLayout";
-import FieldOrderPanel from "@/components/person/FieldOrderPanel";
+import ProfileGroups, { groupFields, shownGroupCards, structureOf, type GField } from "@/components/person/ProfileGroups";
+import { saveFieldOrder } from "@/components/person/save-field-order";
+import PersonLayout, { type LayoutGroup } from "@/components/person/PersonLayout";
 import { PersonBlocksOrNone, cardTitles, pick, saveViewLayout } from "@/components/person/layout-helpers";
 import ParticipantGuardians, { type EditGuardian } from "@/components/person/ParticipantGuardians";
 import RegistrationBlocks from "@/components/person/RegistrationBlocks";
@@ -65,7 +65,6 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
   const [message, setMessage] = useState<string | null>(null);
   const [adjacent, setAdjacent] = useState<{ prev: string | null; next: string | null }>({ prev: null, next: null });
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const [ordering, setOrdering] = useState(false);
 
   const loadMeta = () => fetch(`/api/person-view?eventId=${eventId}`).then((r) => (r.ok ? r.json() : null)).then((d) => d && setMeta(d)).catch(() => {});
   const loadCore = () =>
@@ -159,6 +158,15 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
     await loadMeta();
     return ok;
   }
+  // Fields dragged on the page → the organization's structure (fields' order / sections, the sections' order).
+  const allowsOrder = isAdmin && allows(view, "reorder");
+  async function saveFields(order: { key: string; section: string }[], secOrder: string[]) {
+    const struct = structureOf(meta!.sections, t);
+    const ordered = [...secOrder.map((k) => struct.find((s) => s.key === k)).filter((s): s is NonNullable<typeof s> => !!s), ...struct.filter((s) => !secOrder.includes(s.key))];
+    const ok = await saveFieldOrder(order, ordered, meta!.templates);
+    await loadMeta();
+    return ok;
+  }
   async function removeRegistration() {
     if (!(await confirm({ message: t("participantDetail.confirmDeleteParticipant", { name: core!.name }), danger: true }))) return;
     const res = await fetch(`/api/participants/${participantId}/core`, { method: "DELETE" });
@@ -222,11 +230,6 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
             </Link>
           )}
           {modules.mail && view.base === "event" && <StatusUpdateButton eventId={eventId} participantId={participantId} className={btn} />}
-          {isAdmin && allows(view, "reorder") && (
-            <button type="button" onClick={() => setOrdering(true)} className={btn}>
-              ⇅ {t("person.reorder")}
-            </button>
-          )}
           {healthAccess && allows(view, "incidents") && (
             <button type="button" onClick={() => router.push(`/events/${eventId}/health/participants/${participantId}/incident`)} className={btnPrimary}>
               + {t("incidentsPage.addButton")}
@@ -266,7 +269,6 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
       )}
       {message && <p className="mb-3 text-[13px] text-red-600">{message}</p>}
 
-      {ordering && <FieldOrderPanel fields={profileFields} sections={meta.sections} onDone={async (ok) => (setOrdering(false), ok && (await loadMeta()))} />}
       <RegistrationBlocks eventId={eventId} participantId={participantId} view={view} isAdmin={isAdmin} templateKeys={templateKeys}>
         {(reg) => (
           <PersonBlocksOrNone childId={core.childId && isAdmin ? core.childId : null} view={view}>
@@ -306,8 +308,12 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
                   </div>
                 ) : null,
               };
+              const shownIds = new Set(groups.map((g) => g.id));
+              const layoutGroups: LayoutGroup[] = groupFields(profileFields.filter((f) => !f.builtin), meta.sections, t)
+                .map((g) => ({ id: `group:${g.id}`, title: g.title, fields: g.items.map((f) => ({ key: f.key, label: f.label, hidden: f.portalAccess === "hidden" })) }))
+                .filter((g) => shownIds.has(g.id));
               const shown = Object.fromEntries(Object.entries(cards).filter(([k, v]) => v != null && (k.startsWith("group:") || k === "delete" || showsBlock(view, k as never))));
-              return <PersonLayout view={view} cards={shown} titles={{ ...Object.fromEntries(groups.map((g) => [g.id, g.title])), ...cardTitles(t) }} canEdit={isAdmin} onSave={saveLayout} />;
+              return <PersonLayout view={view} cards={shown} titles={{ ...Object.fromEntries(groups.map((g) => [g.id, g.title])), ...cardTitles(t) }} canEdit={isAdmin} onSave={saveLayout} groups={allowsOrder ? layoutGroups : []} onSaveFields={saveFields} />;
             }}
           </PersonBlocksOrNone>
         )}

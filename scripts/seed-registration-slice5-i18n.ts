@@ -437,7 +437,7 @@ async function main() {
     { key: "viewSettings.column", cs: "Sloupec {n}", en: "Column {n}" },
     { key: "person.editLayout", cs: "Upravit rozvržení", en: "Edit the layout" },
     { key: "person.saveLayout", cs: "Uložit rozvržení", en: "Save the layout" },
-    { key: "person.layoutHint", cs: "Přetáhněte karty – čárkovaný rámeček ukazuje, kam dopadnou. Uloží se do pohledu (Pole → Pohledy na osobu).", en: "Drag the cards – the dashed box shows where they land. Saved into the view (Pole → Pohledy na osobu)." },
+    { key: "person.layoutHint", cs: "Přetáhněte celé karty (sekce i bloky) mezi sloupci, nebo pole v sekci na jiné místo či do jiné sekce – čárkovaný rámeček ukazuje, kam dopadnou. Rozvržení se uloží do pohledu, pořadí polí a sekcí do struktury organizace.", en: "Drag the cards – the dashed box shows where they land. Saved into the view (Pole → Pohledy na osobu)." },
     { key: "person.dropHere", cs: "Sem přetáhněte kartu", en: "Drop a card here" },
     { key: "person.sectionOrder", cs: "Pořadí vlastních sekcí:", en: "Order of the own sections:" },
     { key: "fieldsManager.tab.structure", cs: "Struktura", en: "Structure" },
