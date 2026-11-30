@@ -145,39 +145,7 @@ export default function ViewSettings({ eventId }: { eventId: string | null }) {
         />
       </fieldset>
       <div className="grid gap-4">
-        <fieldset className="flex flex-col gap-1 rounded-lg border border-mist p-3 text-[13px]">
-          <legend className="px-1 text-[12px] font-semibold uppercase tracking-wide text-ink-secondary">{t("viewSettings.blocks")}</legend>
-          <span className="mt-1 text-[11.5px] font-semibold text-ink-secondary">{t("viewSettings.blocksData")}</span>
-          {groups.map((b) => (
-            <label key={b.key} className="flex items-start gap-2">
-              <input type="checkbox" className="mt-0.5" checked={!effective.hiddenBlocks.includes(b.key)} onChange={(e) => setList("hiddenBlocks", b.key, e.target.checked)} />
-              <span>
-                {b.label}
-                <span className="block text-[11.5px] text-ink-secondary">{t("viewSettings.groupHint")}</span>
-              </span>
-            </label>
-          ))}
-          {(
-            [
-              ["blocksPerson", ["unused", "guardians", "changes", "personDocuments", "allEvents", "communication"]],
-              ["blocksRegistration", ["registration", "eventAnswers"]],
-              ["blocksHealth", ["healthNotes", "diet", "incidents", "medsReported", "medPlans", "parentQuestions"]],
-            ] as const
-          ).map(([title, keys]) => (
-            <div key={title} className="flex flex-col gap-1">
-              <span className="mt-2 text-[11.5px] font-semibold text-ink-secondary">{t(`viewSettings.${title}`)}</span>
-              {keys.map((b) => (
-                <label key={b} className="flex items-start gap-2">
-                  <input type="checkbox" className="mt-0.5" checked={!effective.hiddenBlocks.includes(b)} onChange={(e) => setList("hiddenBlocks", b, e.target.checked)} />
-                  <span>
-                    {t(`viewSettings.block.${b}`)}
-                    <span className="block text-[11.5px] text-ink-secondary">{t(`viewSettings.blockHint.${b}`)}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          ))}
-        </fieldset>
+
         <fieldset className="flex flex-col gap-1 rounded-lg border border-mist p-3 text-[13px]">
           <legend className="px-1 text-[12px] font-semibold uppercase tracking-wide text-ink-secondary">{t("viewSettings.functions")}</legend>
           {FUNCTIONS.map((f) => (

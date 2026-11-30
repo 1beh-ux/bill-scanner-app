@@ -26,14 +26,14 @@ type Core = {
   calculated?: Record<string, { value: string; kind: string; from: string }>;
   missing?: string[];
 };
-type LayoutField = { key: string; label: string; fieldType: string; options: unknown; kind: string; surfaces: string[] };
+type LayoutField = { key: string; label: string; fieldType: string; options: unknown; kind: string; surfaces: string[]; profileSection?: string | null };
 const box = "rounded-lg border border-mist bg-paper p-3";
 const h2 = "mb-2 text-[12.5px] font-semibold uppercase tracking-wide text-ink-secondary";
 
 // The cards come back one by one (children(cards)), so the page can place each in any of its 3 columns
 // (2026-11-30); the data is loaded once.
 export type Cards = Record<string, React.ReactNode>;
-export default function RegistrationBlocks({ eventId, participantId, eventName, view, isAdmin, templateKeys, children }: { eventId: string; participantId: string; eventName?: string; view: ViewConfig; isAdmin: boolean; templateKeys: Set<string>; children: (cards: Cards) => React.ReactNode }) {
+export default function RegistrationBlocks({ eventId, participantId, eventName, view, isAdmin, templateKeys, placedInSections = false, children }: { eventId: string; participantId: string; eventName?: string; view: ViewConfig; isAdmin: boolean; templateKeys: Set<string>; placedInSections?: boolean; children: (cards: Cards) => React.ReactNode }) {
   const { t } = useTranslations();
   const [core, setCore] = useState<Core | null>(null);
   const [fields, setFields] = useState<LayoutField[]>([]);
@@ -58,7 +58,8 @@ export default function RegistrationBlocks({ eventId, participantId, eventName, 
   const participants = !!modules.participants || isAdmin;
   const healthOk = !!modules.health;
   const healthField = (k: string) => (fields.find((f) => f.key === k)?.surfaces ?? []).some((s) => s.startsWith("health"));
-  const eventOnly: GField[] = fields.filter((f) => f.kind === "custom" && !templateKeys.has(f.key) && f.fieldType !== "image").map((f) => ({ key: f.key, label: f.label, fieldType: f.fieldType, options: f.options, level: "basic" }));
+  // Questions only this event asks; with a section set (Pole) they sit in that section on the event's person page.
+  const eventOnly: GField[] = fields.filter((f) => f.kind === "custom" && !templateKeys.has(f.key) && f.fieldType !== "image" && !(placedInSections && f.profileSection)).map((f) => ({ key: f.key, label: f.label, fieldType: f.fieldType, options: f.options, level: "basic" }));
   const medsNotes = health?.customFieldValues?.medsNotes ?? core.customFieldValues.medsNotes;
   const accepted = core.registrationStatus === "accepted";
   async function saveAnswers(draft: Record<string, string>) {

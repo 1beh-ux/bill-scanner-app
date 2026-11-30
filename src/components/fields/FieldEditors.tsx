@@ -6,7 +6,9 @@ import { SEPARATOR_PRESETS } from "@/lib/field-calc";
 import { profileSections, type FmOverview, type OvField } from "./types";
 
 // Phase 3b: a new field (any type, calculated included) and renaming a key with a preview + confirmation.
-const TYPES = ["text", "longtext", "number", "date", "boolean", "select", "multi", "consent", "email", "phone", "calculated"] as const;
+// "variable" (2026-11-30): an event variable -- one value for the whole event (e.g. the meeting time), created here
+// like a field and listed in the same table.
+const TYPES = ["text", "longtext", "number", "date", "boolean", "select", "multi", "consent", "email", "phone", "calculated", "variable"] as const;
 const CALC_KINDS = ["join", "template", "age", "if", "contact"] as const;
 const input = "w-full rounded border border-mist bg-paper px-2 py-1 text-[13px]";
 
@@ -61,6 +63,15 @@ export function NewFieldForm({ overview, onDone, edit, initialKey }: { overview:
     if (edit) {
       const res = await fetch(`/api/fields/${encodeURIComponent(edit.key)}?event=${encodeURIComponent(overview.eventId ?? "")}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ calc: spec() }) }).catch(() => null);
       if (res?.ok) return onDone(edit.key);
+      const code = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : null;
+      return setError(t(`fieldsManager.err.${code ?? "failed"}`));
+    }
+    if (type === "variable") {
+      const res = await fetch("/api/fields/variables", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event: overview.eventId, key: key.toLowerCase(), label, value: "" }) }).catch(() => null);
+      if (res?.ok) {
+        if (section) await fetch("/api/fields/variables", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event: overview.eventId, key: key.toLowerCase(), profileSection: section }) }).catch(() => null);
+        return onDone(`var:${key.toLowerCase()}`);
+      }
       const code = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : null;
       return setError(t(`fieldsManager.err.${code ?? "failed"}`));
     }

@@ -43,7 +43,7 @@ type Core = {
   calculated?: Record<string, CalcInfo & { value: string }>;
   missing?: string[];
 };
-type LayoutField = { key: string; label: string; fieldType: string; options: unknown; kind: string; surfaces: string[] };
+type LayoutField = { key: string; label: string; fieldType: string; options: unknown; kind: string; surfaces: string[]; profileSection?: string | null };
 type Meta = { templates: (GField & { audience: string })[]; sections: { key: string; label: string }[]; orgViews: ViewsSetting; eventViews: ViewsSetting; isAdmin: boolean };
 
 const box = "rounded-lg border border-mist bg-paper p-3";
@@ -121,7 +121,17 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
     builtin: true,
   }));
   const appliesTo = (a: string) => a === "both" || (a === "adults") === core.isAdult;
-  const profileFields: GField[] = [...builtins, ...meta.templates.filter((f) => appliesTo(f.audience) || !!core.customFieldValues[f.key])];
+  // A field without an organization field (event-only, or a fixed one) takes the section set for it in Pole
+  // (2026-11-30); "basic" / "detailed" = Základní / Podrobné.
+  const placed = (key: string): Partial<GField> => {
+    const sec = fieldOf.get(key)?.profileSection;
+    if (!sec) return {};
+    return sec === "basic" || sec === "detailed" ? { level: sec, profileSection: null } : { level: "detailed", profileSection: sec };
+  };
+  const eventOwn: GField[] = fields
+    .filter((f) => f.kind === "custom" && !templateKeys.has(f.key) && f.fieldType !== "image" && f.profileSection)
+    .map((f) => ({ key: f.key, label: f.label, fieldType: f.fieldType, options: f.options, ...placed(f.key) }));
+  const profileFields: GField[] = [...builtins.map((b) => ({ ...b, ...placed(b.key) })), ...meta.templates.filter((f) => appliesTo(f.audience) || !!core.customFieldValues[f.key]), ...eventOwn];
   const values: Record<string, string> = {
     ...core.customFieldValues,
     participant_first_name: core.firstName ?? "",
@@ -269,7 +279,7 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
       )}
       {message && <p className="mb-3 text-[13px] text-red-600">{message}</p>}
 
-      <RegistrationBlocks eventId={eventId} participantId={participantId} view={view} isAdmin={isAdmin} templateKeys={templateKeys}>
+      <RegistrationBlocks eventId={eventId} participantId={participantId} view={view} isAdmin={isAdmin} templateKeys={templateKeys} placedInSections>
         {(reg) => (
           <PersonBlocksOrNone childId={core.childId && isAdmin ? core.childId : null} view={view}>
             {(per) => {

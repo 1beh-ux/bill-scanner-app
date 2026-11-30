@@ -41,7 +41,7 @@ type DocFile = { id: string | null; date: string; person?: boolean } | null;
 type CardSection = { kind: "event" | "status" | "category" | "documents" | "resend" | "payment" | "fields"; title?: string | null; top?: boolean; items?: { label: string; value: string }[] };
 export type Registration = {
   participantId: string;
-  event: EventRef & { location: string | null; info: string | null };
+  event: EventRef & { location: string | null; info: string | null; variables?: { label: string; value: string }[] };
   status: "pending" | "accepted";
   // Status filter (slice 4 #3, src/lib/registration-status.ts).
   state: RegistrationState;
@@ -1093,6 +1093,12 @@ export function RegistrationCard({ api, r, who, t, evName, onChanged }: { api: s
           <div key={i} className="flex flex-col gap-1 text-[13px] text-ink-secondary">
             <span>{range(r.event)}</span>
             {r.event.location && <span>{t("portal.location", { place: r.event.location })}</span>}
+            {/* Event variables shown to parents (Pole → Proměnná akce → viditelné), e.g. "Sraz: 8:00". */}
+            {r.event.variables?.map((v) => (
+              <span key={v.label}>
+                {v.label}: <span className="text-ink">{v.value}</span>
+              </span>
+            ))}
             {r.event.info && <EventInfo text={r.event.info} t={t} />}
             {r.note && <span>{t("portal.yourNote", { note: r.note })}</span>}
           </div>

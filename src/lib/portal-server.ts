@@ -454,13 +454,24 @@ type EventCard = Awaited<ReturnType<typeof loadEventCard>>;
 
 /** Per event, once per request: its document types, fields, card layout, pricing and whether it can re-send. */
 async function loadEventCard(e: EventRow) {
-  const [docTypes, fields, sender, priced] = await Promise.all([
+  const [docTypes, fields, sender, priced, vars, org] = await Promise.all([
     prisma.eventListItem.findMany({ where: { eventId: e.id, kind: "document", active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     prisma.eventParticipantField.findMany({ where: { eventId: e.id, active: true } }),
     eventSender(e),
     withMembers(e),
+    prisma.eventVariable.findMany({ where: { organizationId: e.organizationId, OR: [{ eventId: null }, { eventId: e.id }] }, orderBy: { eventId: { sort: "asc", nulls: "first" } } }),
+    prisma.organization.findUniqueOrThrow({ where: { id: e.organizationId }, select: { portalProfileSections: true } }),
   ]);
+  // Event variables shown to parents (2026-11-30): one value for the whole event, on its card, in the structure's
+  // section order (this event's row wins over the organization-wide one).
+  const byKey = new Map(vars.map((v) => [v.key, v]));
+  const order = readStructure(org.portalProfileSections).map((s) => s.key);
+  const shownVars = [...byKey.values()]
+    .filter((v) => v.portalVisible && v.value.trim())
+    .sort((a, b) => (order.indexOf(a.profileSection ?? "basic") + 1 || 99) - (order.indexOf(b.profileSection ?? "basic") + 1 || 99))
+    .map((v) => ({ label: v.label, value: v.value }));
   return {
+    variables: shownVars,
     // Fixed attachments (the same PDF for everyone) aren't tracked documents.
     docTypes: docTypes.filter((d) => !(d.data as DocumentTypeData | null)?.staticAttachment),
     fields,
@@ -525,7 +536,7 @@ export async function registrationCard(
 
   return {
     participantId: p.id,
-    event: { name: e.name, publicTitle: e.publicTitle, startDate: e.startDate, endDate: e.endDate, kind: e.kind, membershipYear: e.membershipYear, location: e.location, info: e.portalInfo },
+    event: { name: e.name, publicTitle: e.publicTitle, startDate: e.startDate, endDate: e.endDate, kind: e.kind, membershipYear: e.membershipYear, location: e.location, info: e.portalInfo, variables: card.variables },
     status: p.registrationStatus,
     state: registrationState({
       accepted,

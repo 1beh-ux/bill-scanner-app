@@ -72,15 +72,25 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ke
   if (portalAccess !== undefined && !ACCESS.includes(portalAccess as string)) return bad();
   if (level !== undefined && level !== "basic" && level !== "detailed") return bad();
   // Portal profile section: one of the organization's sections, or null (= by level).
-  if (profileSection !== undefined && profileSection !== null && !(await orgSectionKeys(organizationId)).has(profileSection as string)) return bad();
+  // (2026-11-30) "basic" / "detailed" too, for a field without an organization field behind it.
+  if (profileSection !== undefined && profileSection !== null && profileSection !== "basic" && profileSection !== "detailed" && !(await orgSectionKeys(organizationId)).has(profileSection as string)) return bad();
   const use = surface && typeof surface === "object" ? (surface as { use?: unknown; on?: unknown }) : null;
   if (surface !== undefined && (!use || typeof use.use !== "string" || !SURFACES[use.use] || typeof use.on !== "boolean")) return bad();
 
   const template = await prisma.participantFieldTemplate.findFirst({ where: { organizationId, key } });
-  const needsTemplate = storage !== undefined || requiredDefault !== undefined || portalAccess !== undefined || level !== undefined || profileSection !== undefined;
-  if (needsTemplate && !template) return bad("no_template");
   const { selected } = await pickEvent(organizationId, req.nextUrl.searchParams.get("event"));
   const eventField = selected ? await prisma.eventParticipantField.findFirst({ where: { eventId: selected.id, key } }) : null;
+  // The one field structure (2026-11-30): a field with no organization field behind it (event-only, fixed,
+  // guardian, computed) keeps its section on this event's field.
+  if (profileSection !== undefined && !template) {
+    if (!eventField) return NextResponse.json({ error: "not_found" }, { status: 404 });
+    await prisma.eventParticipantField.update({ where: { id: eventField.id }, data: { profileSection: (profileSection as string | null) ?? null } });
+    await prisma.fieldChangeLog.create({ data: { organizationId, action: "section", byId: userId, before: { key, profileSection: eventField.profileSection }, after: { key, profileSection: (profileSection as string | null) ?? null } } }).catch(() => null);
+    const rest = Object.keys(b).filter((k) => k !== "profileSection" && k !== "level");
+    if (!rest.length) return NextResponse.json({ ok: true });
+  }
+  const needsTemplate = storage !== undefined || requiredDefault !== undefined || portalAccess !== undefined || (level !== undefined && !!template) || (profileSection !== undefined && !!template);
+  if (needsTemplate && !template) return bad("no_template");
   if ((required !== undefined || surface !== undefined || contactRule !== undefined) && !eventField) return NextResponse.json({ error: "not_found" }, { status: 404 });
   if (required !== undefined && eventField?.kind !== "custom") return bad();
   if (contactRule !== undefined && eventField?.computedType !== "contact_email") return bad();
@@ -126,7 +136,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ke
       if (label !== undefined) data.label = (label as string).trim();
       if (portalAccess !== undefined) data.portalAccess = portalAccess as never;
       if (level !== undefined) data.level = level as never;
-      if (profileSection !== undefined) data.profileSection = profileSection as string | null;
+      if (profileSection !== undefined) {
+        const own = profileSection !== "basic" && profileSection !== "detailed";
+        data.profileSection = own ? (profileSection as string | null) : null;
+        if (!own) data.level = profileSection as "basic" | "detailed";
+      }
       if (spec) data.options = spec as unknown as Prisma.InputJsonValue;
       Object.assign(data, plainData);
       if (Object.keys(data).length) {

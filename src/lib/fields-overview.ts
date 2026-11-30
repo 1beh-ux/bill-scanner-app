@@ -29,6 +29,8 @@ export type OvEventField = {
   requiredOnRegistration: boolean;
   sortOrder: number | null;
   formConfig?: unknown;
+  // A field without an organization field: its section, kept on the event's field (2026-11-30).
+  profileSection?: string | null;
 };
 export type OvSync = { id: string; name: string; autoSync: boolean; everyHours: number; mapping: Record<string, string> };
 
@@ -187,7 +189,7 @@ export function buildOverview(input: {
       requiredDefault: t ? t.requiredInRegistration : null,
       portalAccess: t ? t.portalAccess : null,
       level: t ? t.level : null,
-      profileSection: t && t.profileSection && sectionLabel.has(t.profileSection) ? t.profileSection : null,
+      profileSection: t ? (t.profileSection && sectionLabel.has(t.profileSection) ? t.profileSection : null) : (f.profileSection ?? null),
       fromTemplate: !!t,
       aliases: aliasesOf.get(f.key) ?? [],
       values: { profiles: input.profileCounts.get(f.key) ?? 0, registrations: input.registrationCounts.get(f.key) ?? 0 },

@@ -49,7 +49,7 @@ export default function DetailPanel(p: Props) {
           onDone={(k) => {
             p.setCreating(false);
             if (k) {
-              p.onSelect(`field:${k}`);
+              p.onSelect(k.startsWith("var:") ? k : `field:${k}`);
               p.onChanged();
             }
           }}

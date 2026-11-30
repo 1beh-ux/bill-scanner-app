@@ -1299,6 +1299,9 @@ model EventParticipantField {
 
   event Event @relation(fields: [eventId], references: [id])
 
+  // The one field structure (2026-11-30): the section of a field that has no organization field behind it (an
+  // event-only question, a fixed / guardian / computed field) -- "basic", "detailed" or an own section key.
+  profileSection String? @map("profile_section")
   @@unique([eventId, key])
   @@map("event_participant_fields")
 }
@@ -3049,6 +3052,10 @@ model EventVariable {
   value          String       @default("")
   updatedAt      DateTime     @updatedAt @map("updated_at")
 
+  // Shown to parents on the event's card in the portal (and the person page's registration card), in this section
+  // (2026-11-30, the one field structure).
+  profileSection String?  @map("profile_section")
+  portalVisible  Boolean  @default(false) @map("portal_visible")
   @@unique([organizationId, eventId, key])
   @@index([eventId])
   @@map("event_variables")

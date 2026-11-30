@@ -7,7 +7,6 @@ import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "@/lib/i18n";
 import FieldsOverview from "./FieldsOverview";
-import FieldsList from "./FieldsList";
 import FieldsTable from "./FieldsTable";
 import DetailPanel, { PortalLevels } from "./DetailPanel";
 import FormView from "./FormView";
@@ -139,7 +138,7 @@ export default function FieldsManager() {
   const ticketEvent = data.variables.some((v) => v.category === "order");
 
   return (
-    <div className="mx-auto max-w-7xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-6">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-[22px] font-semibold text-ink">{t("fieldsManager.title")}</h1>
         <select
@@ -222,7 +221,7 @@ export default function FieldsManager() {
             ) : (
               <>
                 <FieldsTable overview={data} selected={node} onSelect={selectNode} onPatch={patchField} onChanged={refresh} />
-                <FieldsList overview={data} selected={node} onSelect={selectNode} onChanged={refresh} variablesOnly />
+
               </>
             )}
           </div>

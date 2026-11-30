@@ -38,12 +38,29 @@ export default function FieldsTable({ overview, selected, onSelect, onPatch, onC
     return g ? (g.label ?? t(g.labelKey ?? "")) : id;
   };
   const tmpl = (f: OvField) => f.fromTemplate && !f.calculated;
+  // Event variables are rows too (2026-11-30): one value for the whole event; their section and portal visibility
+  // decide where parents see them on the event's card. Only the organization's own (free) ones can be set.
+  const varOf = new Map(overview.variables.map((v) => [v.key, v]));
+  const isVar = (f: OvField) => (f.kind as string) === "variable";
+  const varRows = overview.variables.map(
+    (v) =>
+      ({
+        key: v.key, label: v.label, fieldType: "text", kind: "variable", group: "variable", storage: "event", calculated: false, deps: [], surfaces: [], active: true, inEvent: true,
+        required: false, requiredDefault: null, portalAccess: v.portalVisible ? "read" : "hidden", level: null, profileSection: v.profileSection ?? null, fromTemplate: false, aliases: v.aliases,
+        values: { profiles: 0, registrations: 0 }, sources: [], uses: [], system: false, locked: false, options: null, computedType: null,
+      }) as unknown as OvField,
+  );
+  const allRows = [...overview.fields, ...varRows];
+  const freeVar = (f: OvField) => isVar(f) && varOf.get(f.key)?.kind === "free";
+  // Skupina (2026-11-30): only what kind of field it is -- fixed, calculated, standard, an event variable.
+  const kindGroup = (f: OvField) => (isVar(f) ? "variable" : f.group === "fixed" || f.system || f.locked ? "fixed" : f.calculated ? "calculated" : "standard");
   const cols: Col[] = useMemo(
     () => [
       { id: "inEvent", label: t("fieldsManager.table.inEvent"), value: (f) => yn(f.inEvent && f.active), can: (f) => f.fromTemplate && !f.system && !f.locked, body: (_f, v) => ({ inEvent: v === "1" }) },
-      { id: "group", label: t("fieldsManager.group"), value: (f) => f.group, can: () => false },
+      { id: "group", label: t("fieldsManager.group"), value: (f) => kindGroup(f), can: () => false },
       { id: "type", label: t("fieldsManager.panel.type"), value: (f) => f.fieldType, can: () => false },
-      { id: "profile", label: t("fieldsManager.panel.toProfile"), value: (f) => yn(f.storage !== "event" && !f.calculated), can: tmpl, body: (_f, v) => ({ storage: v === "1" ? "profile" : "event" }) },
+      // "Jen pro tuto akci" (2026-11-30): off = saved to the person's profile (the normal case), on = only here.
+      { id: "eventOnly", label: t("fieldsManager.table.eventOnly"), value: (f) => yn(f.storage === "event" && !f.calculated), can: tmpl, body: (_f, v) => ({ storage: v === "1" ? "event" : "profile" }) },
       { id: "required", label: t("fieldsManager.required"), value: (f) => yn(f.required || f.system), can: (f) => f.kind === "custom" && !f.locked, body: (_f, v) => ({ required: v === "1" }) },
       { id: "locked", label: t("fieldsManager.panel.lockedShort"), value: (f) => yn(f.locked || f.system), can: (f) => f.fromTemplate && !f.system, body: (_f, v) => ({ locked: v === "1" }) },
       ...USES.map((u): Col => ({ id: u, label: t(`fieldsManager.use.${u}`), value: (f) => yn(usesOn(f, u)), can: (f) => !(u === "import" && f.calculated), body: (_f, v) => ({ surface: { use: u, on: v === "1" } }) })),
@@ -51,7 +68,7 @@ export default function FieldsTable({ overview, selected, onSelect, onPatch, onC
         id: "portal",
         label: t("fieldsManager.portal"),
         value: (f) => f.portalAccess ?? "",
-        can: (f) => f.fromTemplate,
+        can: (f) => f.fromTemplate || freeVar(f),
         body: (_f, v) => ({ portalAccess: v }),
         options: ["edit", "approval", "read", "hidden"].map((a) => ({ value: a, label: t(`fieldsManager.portalAccess.${a}`) })),
       },
@@ -60,22 +77,26 @@ export default function FieldsTable({ overview, selected, onSelect, onPatch, onC
         id: "section",
         label: t("fieldsManager.panel.section"),
         value: (f) => (f.profileSection && structure.some((x) => !x.builtin && x.key === f.profileSection) ? f.profileSection : (f.level ?? "basic")),
-        can: (f) => f.fromTemplate,
-        body: (_f, v) => {
+        can: (f) => (isVar(f) ? freeVar(f) : f.kind !== "form"),
+        body: (f, v) => {
           const sec = structure.find((x) => x.key === v);
-          return sec ? { profileSection: sec.builtin ? null : sec.key, level: sec.level } : {};
+          if (!sec) return {};
+          // An organization field: its own section, or Základní / Podrobné by level; any other: the key itself.
+          return f.fromTemplate ? { profileSection: sec.builtin ? null : sec.key, level: sec.level } : { profileSection: sec.key };
         },
         options: structure.map((x) => ({ value: x.key, label: x.label })),
       },
     ],
-    [t, structure],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isVar / freeVar / kindGroup only read overview.variables
+    [t, structure, overview.variables],
   );
   const needle = q.trim().toLocaleLowerCase("cs");
-  const rows = overview.fields.filter(
+  const rows = allRows.filter(
     (f) => (!needle || f.label.toLocaleLowerCase("cs").includes(needle) || f.key.toLowerCase().includes(needle)) && cols.every((c) => !filters[c.id] || c.value(f) === filters[c.id]),
   );
-  const shownText = (c: Col, v: string) => (c.options ? (c.options.find((o) => o.value === v)?.label ?? (v || "—")) : c.id === "group" ? groupLabel(v) : c.id === "type" ? t(`fieldsManager.type.${v}`) : v === "1" ? yes : no);
-  const distinct = (c: Col) => [...new Set(overview.fields.map(c.value))].sort();
+  const shownText = (c: Col, v: string) => (c.options ? (c.options.find((o) => o.value === v)?.label ?? (v || "—")) : c.id === "group" ? t(`fieldsManager.kindGroup.${v}`) : c.id === "type" ? t(`fieldsManager.type.${v}`) : v === "1" ? yes : no);
+  const distinct = (c: Col) => [...new Set(allRows.map(c.value))].sort();
+  void groupLabel;
   const allPicked = rows.length > 0 && rows.every((f) => picked.has(f.key));
   const bulkCol = cols.find((c) => c.id === bulk.col);
 
@@ -99,18 +120,31 @@ export default function FieldsTable({ overview, selected, onSelect, onPatch, onC
 
   // Only "V akci" applies to a field the event doesn't use; nothing applies to the form's fixed questions.
   const editable = (f: OvField, c: Col) => f.kind !== "form" && (c.id === "inEvent" || f.inEvent) && c.can(f);
+  // A variable row's change goes to the variables (section / portal visibility), a field's through onPatch.
+  const patch: Patch = async (key, body, undo) => {
+    const f = allRows.find((x) => x.key === key);
+    if (!f || !isVar(f)) return onPatch(key, body, undo);
+    const res = await fetch("/api/fields/variables", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event: overview.eventId, key, ...("profileSection" in body && { profileSection: body.profileSection }), ...("portalAccess" in body && { portalVisible: body.portalAccess !== "hidden" }) }),
+    }).catch(() => null);
+    if (res?.ok) onChanged();
+    return !!res?.ok;
+  };
   const cell = (f: OvField, c: Col) => {
     const v = c.value(f);
+    if (isVar(f) && !["group", "type", "section", "portal"].includes(c.id)) return <span className="text-mist">—</span>;
     if (!editable(f, c) || !c.body) return <span className={c.options || c.id === "group" || c.id === "type" ? "" : v === "1" ? "text-pine" : "text-mist"}>{c.options || c.id === "group" || c.id === "type" ? shownText(c, v) : v === "1" ? "●" : "○"}</span>;
     if (c.options)
       return (
-        <select value={v} onChange={(e) => onPatch(f.key, c.body!(f, e.target.value), c.body!(f, v))} className="rounded border border-mist bg-paper px-1 py-0.5 text-[12px]">
+        <select value={v} onChange={(e) => patch(f.key, c.body!(f, e.target.value), c.body!(f, v))} className="rounded border border-mist bg-paper px-1 py-0.5 text-[12px]">
           {c.options.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
         </select>
       );
-    return <input type="checkbox" checked={v === "1"} onChange={(e) => onPatch(f.key, c.body!(f, yn(e.target.checked)), c.body!(f, v))} aria-label={c.label} />;
+    return <input type="checkbox" checked={v === "1"} onChange={(e) => patch(f.key, c.body!(f, yn(e.target.checked)), c.body!(f, v))} aria-label={c.label} />;
   };
   const th = "px-1.5 py-1 text-left text-[11px] font-semibold text-ink-secondary align-bottom";
 
@@ -121,7 +155,7 @@ export default function FieldsTable({ overview, selected, onSelect, onPatch, onC
         {Object.values(filters).some(Boolean) && (
           <button type="button" onClick={() => setFilters({})} className="text-[12px] text-ember hover:underline">{t("fieldsManager.table.clearFilters")}</button>
         )}
-        <span className="text-[12px] text-ink-secondary">{t("fieldsManager.table.count", { n: String(rows.length), all: String(overview.fields.length) })}</span>
+        <span className="text-[12px] text-ink-secondary">{t("fieldsManager.table.count", { n: String(rows.length), all: String(allRows.length) })}</span>
       </div>
       {picked.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-ember/50 bg-paper p-2 text-[13px]">
@@ -168,12 +202,12 @@ export default function FieldsTable({ overview, selected, onSelect, onPatch, onC
           </thead>
           <tbody>
             {rows.map((f) => (
-              <tr key={f.key} className={`border-t border-mist ${selected === `field:${f.key}` ? "bg-paper-2" : ""} ${f.active ? "" : "text-ink-secondary"}`}>
+              <tr key={`${isVar(f) ? "var" : "field"}:${f.key}`} className={`border-t border-mist ${selected === `${isVar(f) ? "var" : "field"}:${f.key}` ? "bg-paper-2" : ""} ${f.active ? "" : "text-ink-secondary"}`}>
                 <td className="px-1.5 py-1">
                   <input type="checkbox" checked={picked.has(f.key)} onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(f.key); else n.delete(f.key); return n; })} aria-label={f.label} />
                 </td>
                 <td className="px-1.5 py-1">
-                  <button type="button" onClick={() => onSelect(`field:${f.key}`)} className={`text-left hover:underline ${f.calculated ? "decoration-dashed" : ""}`}>
+                  <button type="button" onClick={() => onSelect(`${isVar(f) ? "var" : "field"}:${f.key}`)} className={`text-left hover:underline ${f.calculated ? "decoration-dashed" : ""}`}>
                     {f.label} {(f.system || f.locked) && <span title={t(f.system ? "fieldsManager.panel.system" : "fieldsManager.panel.locked")}>🔒</span>}
                   </button>
                   <div className="font-mono text-[11px] text-ink-secondary">{`{{${f.key}}}`}</div>

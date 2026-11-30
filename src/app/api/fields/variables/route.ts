@@ -25,7 +25,26 @@ export async function PUT(req: NextRequest) {
   const access = await fieldsManagerAccess();
   if ("error" in access) return access.error;
   const { organizationId, userId } = access;
-  const t = await target(organizationId, await req.json().catch(() => null));
+  const raw = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  // Only the section / portal visibility (2026-11-30, the Pole table): the existing row -- this event's, else the
+  // organization-wide one -- keeps its label and value.
+  if (raw.value === undefined && raw.label === undefined && (raw.profileSection !== undefined || raw.portalVisible !== undefined)) {
+    const key = typeof raw.key === "string" ? raw.key : "";
+    const eventId = typeof raw.event === "string" ? raw.event : null;
+    const row =
+      (eventId && (await prisma.eventVariable.findFirst({ where: { organizationId, eventId, key } }))) || (await prisma.eventVariable.findFirst({ where: { organizationId, eventId: null, key } }));
+    if (!row) return NextResponse.json({ error: "not_found" }, { status: 404 });
+    if (raw.profileSection !== undefined && raw.profileSection !== null && typeof raw.profileSection !== "string") return NextResponse.json({ error: "invalid" }, { status: 400 });
+    await prisma.eventVariable.update({
+      where: { id: row.id },
+      data: {
+        ...(raw.profileSection !== undefined && { profileSection: (raw.profileSection as string | null) ?? null }),
+        ...(typeof raw.portalVisible === "boolean" && { portalVisible: raw.portalVisible }),
+      },
+    });
+    return NextResponse.json({ ok: true });
+  }
+  const t = await target(organizationId, raw);
   if ("error" in t) return NextResponse.json({ error: t.error }, { status: t.error === "not_found" ? 404 : 400 });
   // A free variable may not shadow anything the resolver already knows.
   const taken =
