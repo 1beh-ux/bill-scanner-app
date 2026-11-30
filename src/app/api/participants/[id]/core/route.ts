@@ -6,6 +6,8 @@ import { deleteParticipantCascade } from "@/lib/participant-delete";
 import { fullNameFrom } from "@/lib/participant-name";
 import { confirmedMembershipKey, effectivePriceCzk, fieldTextValues } from "@/lib/document-variables";
 import { isCalculatedField, participantCalculated } from "@/lib/calculated-display";
+import { requiredEventFields, templateRules } from "@/lib/portal-server";
+import { askedFields } from "@/lib/registration-fields";
 import { allowedCategories, readPriceRules } from "@/lib/price-rules";
 import { linkChildrenIfConnected, membershipYearOf, withMembers } from "@/lib/children";
 
@@ -90,6 +92,13 @@ export async function GET(
     const values = fieldTextValues({ ...full, customFieldValues: full.customFieldValues as Record<string, string> | null }, await withMembers(rawEvent), fields);
     calculated = Object.fromEntries(Object.entries(participantCalculated(fields, values)).filter(([k]) => allowedKeys.has(k)));
   }
+  // The one person page (2026-11-30): what this event asks of the person that is still empty (the portal's rule).
+  const isAdultNow = participant.child ? participant.child.isAdult : !!participant.isAdult;
+  const [askedRows, rulesMap] = await Promise.all([requiredEventFields([participant.eventId]), templateRules(rawEvent.organizationId)]);
+  const own = (participant.customFieldValues as Record<string, string> | null) ?? {};
+  const missing = askedFields(askedRows, rulesMap, isAdultNow)
+    .filter((f) => f.required !== false && f.fieldType !== "calculated" && !(own[f.key] ?? "").trim())
+    .map((f) => f.key);
   const { child: _child, ...rest } = participant;
   void _child;
   const scoped = {
@@ -104,6 +113,7 @@ export async function GET(
     ),
     confirmedMembership,
     calculated,
+    missing,
   };
 
   return NextResponse.json(scoped);

@@ -452,6 +452,8 @@ model Event {
   // 2026-11-29: the name parents see in the portal and on the public page (null = "Členství <year>" for a membership
   // year, else the event's name), and the QR payment's message for the recipient (variables; null = the name).
   publicTitle                   String?        @map("public_title")
+  // The one person view (2026-11-30, src/lib/person-view.ts): this event's override + its own contexts.
+  personViews                   Json?          @map("person_views")
   qrMessage                     String?        @map("qr_message")
   emailCc                       Json?          @map("email_cc")
   mailRules                     MailRule[]
@@ -1945,6 +1947,8 @@ model Organization {
   bankAccounts              BankAccount[]
 
   @@map("organizations")
+  // The one person view (2026-11-30, src/lib/person-view.ts): the organization's settings per context.
+  personViews Json? @map("person_views")
 }
 
 // Fio account watched for incoming payments (docs/bank-payments-design.md).
