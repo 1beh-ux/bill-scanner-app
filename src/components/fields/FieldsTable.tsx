@@ -1,5 +1,6 @@
 "use client";
 
+import ColumnFilter from "@/components/bills/ColumnFilter";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "@/lib/i18n";
 import type { FmOverview, OvField } from "./types";
@@ -21,7 +22,8 @@ const usesOn = (f: OvField, u: string) => (u === "lists" ? f.surfaces.includes("
 
 export default function FieldsTable({ overview, selected, onSelect, onPatch, onChanged }: { overview: FmOverview; selected: string | null; onSelect: (id: string) => void; onPatch: Patch; onChanged: () => void }) {
   const { t } = useTranslations();
-  const [filters, setFilters] = useState<Record<string, string>>({});
+  // Excel-like filters (2026-11-30): per column the set of values shown (none = everything).
+  const [filters, setFilters] = useState<Record<string, Set<string> | null>>({});
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState<{ col: string; value: string }>({ col: "", value: "" });
@@ -92,10 +94,11 @@ export default function FieldsTable({ overview, selected, onSelect, onPatch, onC
   );
   const needle = q.trim().toLocaleLowerCase("cs");
   const rows = allRows.filter(
-    (f) => (!needle || f.label.toLocaleLowerCase("cs").includes(needle) || f.key.toLowerCase().includes(needle)) && cols.every((c) => !filters[c.id] || c.value(f) === filters[c.id]),
+    (f) => (!needle || f.label.toLocaleLowerCase("cs").includes(needle) || f.key.toLowerCase().includes(needle)) && cols.every((c) => !filters[c.id] || filters[c.id]!.has(c.value(f))),
   );
   const shownText = (c: Col, v: string) => (c.options ? (c.options.find((o) => o.value === v)?.label ?? (v || "—")) : c.id === "group" ? t(`fieldsManager.kindGroup.${v}`) : c.id === "type" ? t(`fieldsManager.type.${v}`) : v === "1" ? yes : no);
   const distinct = (c: Col) => [...new Set(allRows.map(c.value))].sort();
+  const filterValues = (c: Col) => distinct(c).map((v) => ({ value: v, count: allRows.filter((f) => c.value(f) === v).length }));
   void groupLabel;
   const allPicked = rows.length > 0 && rows.every((f) => picked.has(f.key));
   const bulkCol = cols.find((c) => c.id === bulk.col);
@@ -152,7 +155,7 @@ export default function FieldsTable({ overview, selected, onSelect, onPatch, onC
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("fieldsManager.search")} className="rounded-lg border border-mist bg-paper px-3 py-1.5 text-[13px]" />
-        {Object.values(filters).some(Boolean) && (
+        {Object.values(filters).some((x) => !!x) && (
           <button type="button" onClick={() => setFilters({})} className="text-[12px] text-ember hover:underline">{t("fieldsManager.table.clearFilters")}</button>
         )}
         <span className="text-[12px] text-ink-secondary">{t("fieldsManager.table.count", { n: String(rows.length), all: String(allRows.length) })}</span>
@@ -190,12 +193,7 @@ export default function FieldsTable({ overview, selected, onSelect, onPatch, onC
               {cols.map((c) => (
                 <th key={c.id} className={th}>
                   <div>{c.label}</div>
-                  <select value={filters[c.id] ?? ""} onChange={(e) => setFilters({ ...filters, [c.id]: e.target.value })} className={`mt-0.5 max-w-[110px] rounded border px-0.5 text-[11px] font-normal ${filters[c.id] ? "border-ember" : "border-mist"} bg-paper`} aria-label={`${c.label} – filtr`}>
-                    <option value="">{t("fieldsManager.table.all")}</option>
-                    {distinct(c).map((v) => (
-                      <option key={v} value={v}>{shownText(c, v)}</option>
-                    ))}
-                  </select>
+                  <ColumnFilter values={filterValues(c)} selected={filters[c.id] ?? null} onChange={(next) => setFilters({ ...filters, [c.id]: next })} t={t} label={(v) => shownText(c, v)} />
                 </th>
               ))}
             </tr>
@@ -210,7 +208,16 @@ export default function FieldsTable({ overview, selected, onSelect, onPatch, onC
                   <button type="button" onClick={() => onSelect(`${isVar(f) ? "var" : "field"}:${f.key}`)} className={`text-left hover:underline ${f.calculated ? "decoration-dashed" : ""}`}>
                     {f.label} {(f.system || f.locked) && <span title={t(f.system ? "fieldsManager.panel.system" : "fieldsManager.panel.locked")}>🔒</span>}
                   </button>
-                  <div className="font-mono text-[11px] text-ink-secondary">{`{{${f.key}}}`}</div>
+                  <div className="font-mono text-[11px] text-ink-secondary">
+                    {`{{${f.key}}}`}
+                    {/* How many people have a value (2026-11-30): in profiles · in this event's registrations. */}
+                    {!isVar(f) && (f.values.profiles > 0 || f.values.registrations > 0) && (
+                      <span className="ml-1.5 rounded bg-paper-2 px-1 font-sans" title={t("fieldsManager.table.countHint", { profiles: String(f.values.profiles), registrations: String(f.values.registrations) })}>
+                        👤 {f.values.profiles} · {f.values.registrations}
+                      </span>
+                    )}
+                    {isVar(f) && varOf.get(f.key)?.value && <span className="ml-1.5 font-sans">= {varOf.get(f.key)!.value}</span>}
+                  </div>
                 </td>
                 {cols.map((c) => (
                   <td key={c.id} className="px-1.5 py-1 text-center">{cell(f, c)}</td>

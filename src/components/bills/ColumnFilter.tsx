@@ -10,7 +10,8 @@ type T = (key: string, vars?: Record<string, string>) => string;
 
 const fold = (v: string) => v.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export default function ColumnFilter({ values, selected, onChange, t }: { values: { value: string; count: number }[]; selected: Set<string> | null; onChange: (next: Set<string> | null) => void; t: T }) {
+// label (2026-11-30, Pole): how a stored value reads (e.g. "1" → Ano); absent = the value itself.
+export default function ColumnFilter({ values, selected, onChange, t, label }: { values: { value: string; count: number }[]; selected: Set<string> | null; onChange: (next: Set<string> | null) => void; t: T; label?: (v: string) => string }) {
   // Fixed position under the button: the table scrolls sideways (overflow-x) and would clip it.
   const [open, setOpen] = useState<{ top: number; left: number } | null>(null);
   const [search, setSearch] = useState("");
@@ -34,7 +35,7 @@ export default function ColumnFilter({ values, selected, onChange, t }: { values
     };
   }, [open]);
 
-  const shown = useMemo(() => (search.trim() ? values.filter((v) => fold(v.value).includes(fold(search.trim()))) : values), [values, search]);
+  const shown = useMemo(() => (search.trim() ? values.filter((v) => fold(label ? label(v.value) : v.value).includes(fold(search.trim()))) : values), [values, search, label]);
   const isOn = (v: string) => !draft || draft.has(v);
   const allShownOn = shown.every((v) => isOn(v.value));
   const active = selected !== null;
@@ -100,7 +101,7 @@ export default function ColumnFilter({ values, selected, onChange, t }: { values
               <li key={v.value}>
                 <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-paper">
                   <input type="checkbox" checked={isOn(v.value)} onChange={() => toggle(v.value)} />
-                  <span className="flex-1 [overflow-wrap:anywhere]">{v.value}</span>
+                  <span className="flex-1 [overflow-wrap:anywhere]">{label ? label(v.value) : v.value}</span>
                   <span className="text-[11px] text-ink-secondary">{v.count}</span>
                 </label>
               </li>

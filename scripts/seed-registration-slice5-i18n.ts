@@ -461,6 +461,7 @@ async function main() {
     { key: "fieldsManager.kindGroup.variable", cs: "Proměnná akce", en: "Event variable" },
     { key: "fieldsManager.table.eventOnly", cs: "Jen pro tuto akci", en: "Only this event" },
     { key: "fieldsManager.type.variable", cs: "Proměnná akce (jedna hodnota pro celou akci)", en: "Event variable (one value for the whole event)" },
+    { key: "fieldsManager.table.countHint", cs: "Hodnotu má {profiles} lidí v profilu a {registrations} přihlášek v této akci", en: "{profiles} people have a value in their profile, {registrations} registrations in this event" },
     { key: "portal.stepCheck", cs: "Zkontrolujte prosím:", en: "Please check:" },
     { key: "portal.stepInvalidValue", cs: "hodnota má špatný formát (opravte ji, nebo ji smažte, pokud není povinná)", en: "the value has the wrong format (fix it, or clear it if it isn't required)" },
     { key: "portal.stepMissingValue", cs: "chybí", en: "missing" },
