@@ -253,6 +253,9 @@ export default function PortalApp({
             </div>
 
             <div className="flex flex-col gap-4">
+              {/* What's still missing (2026-11-30): per person -- details an event needs, unpaid registrations,
+                  documents to hand in; a click goes where to fix it. */}
+              <WhatsMissing members={active.length ? active : [member]} t={t} evName={evName} onOpen={openProfile} />
               {data.available.length > 0 && (
                 <>
                   <h2 className={h2}>{t("portal.tab.events")}</h2>
@@ -367,6 +370,42 @@ export function Gate({ api, t, onPassed }: { api: string; t: T; onPassed: () => 
 
 // A person on the overview (2026-10-22): name, birth date and the fields the organization put on the
 // overview; what's waiting (approval, a field an event needs) and the way to the profile page.
+function WhatsMissing({ members, t, evName, onOpen }: { members: Member[]; t: T; evName: (e: EventRef) => string; onOpen: (id: string) => void }) {
+  const rows = members.flatMap((m) => {
+    const fields = m.profile.fields.filter((f) => !!f.requiredBy && !(f.pending ?? f.value).trim());
+    const unpaid = m.registrations.filter((r) => r.payment && r.payment.paid === false);
+    const docs = m.registrations.flatMap((r) => r.documents.filter((d) => d.canUpload && !d.received && !d.fromProfile && !d.fromDetails && d.review !== "pending").map((d) => ({ r, d })));
+    if (!fields.length && !unpaid.length && !docs.length) return [];
+    return [{ m, fields, unpaid, docs }];
+  });
+  return (
+    <section className={card + " flex flex-col gap-2"}>
+      <h2 className="text-[16px] font-semibold text-ink">{t("portal.whatsMissing")}</h2>
+      {rows.length === 0 && <p className="text-[14px] text-pine">{t("portal.allDone")}</p>}
+      {rows.map(({ m, fields, unpaid, docs }) => (
+        <div key={m.id} className="flex flex-col gap-1 text-[14px]">
+          <strong className="text-ink">{m.name}</strong>
+          {fields.length > 0 && (
+            <button type="button" onClick={() => onOpen(m.id)} className="text-left text-amber-800 hover:underline">
+              {t("portal.missingFields", { n: String(fields.length), events: [...new Set(fields.map((f) => f.requiredBy))].join(", ") })} →
+            </button>
+          )}
+          {unpaid.map((r) => (
+            <span key={r.participantId} className="text-amber-800">
+              {t("portal.missingPayment", { event: evName(r.event) })}
+            </span>
+          ))}
+          {docs.map(({ r, d }) => (
+            <span key={`${r.participantId}-${d.typeId}`} className="text-amber-800">
+              {t("portal.missingDocument", { doc: d.name, event: evName(r.event) })}
+            </span>
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function MemberCard({ member, t, onOpen }: { member: Member; t: T; onOpen: () => void }) {
   const fields = member.profile.fields;
   const birth = fields.find((f) => f.key === "datum_narozeni")?.value;
@@ -444,7 +483,12 @@ function ProfilePage({ api, member, sections, t, onSaved, onBack }: { api: strin
       <h1 className="text-[24px] font-semibold text-ink">{member.name}</h1>
       {cards.map((c) => (
         <section key={c.key} className={card + " flex flex-col gap-3"}>
-          <h3 className="text-[16px] font-semibold text-ink">{c.title}</h3>
+          <h3 className="flex flex-wrap items-baseline gap-2 text-[16px] font-semibold text-ink">
+            {c.title}
+            {fields.filter((f) => f.section === c.key && missing(f)).length > 0 && (
+              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[12px] font-medium text-amber-800">{t("portal.missingCount", { n: String(fields.filter((f) => f.section === c.key && missing(f)).length) })}</span>
+            )}
+          </h3>
           {c.hint && <p className="text-[13px] text-ink-secondary">{c.hint}</p>}
           {fields
             .filter((f) => f.section === c.key)
