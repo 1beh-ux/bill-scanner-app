@@ -98,7 +98,10 @@ export default function ProfileGroups(props: {
       secOrder.map((s) => s.key)
     );
     setSaving(false);
-    if (ok) (setOrder(null), setSecOrder(null));
+    if (ok) {
+      setOrder(null);
+      setSecOrder(null);
+    }
   }
 
   return (

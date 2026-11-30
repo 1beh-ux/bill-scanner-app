@@ -32,6 +32,7 @@ export default function HealthIncidents({ eventId, participantId }: { eventId: s
     if (res.ok) setIncidents(await res.json());
   }
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadIncidents();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [participantId]);

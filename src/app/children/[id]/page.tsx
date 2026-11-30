@@ -1,8 +1,8 @@
 "use client";
 import type { PersonDeletePreview } from "@/lib/person-delete";
-import CalcValue, { CalcMark } from "@/components/fields/CalcValue";
+import ProfileGroups, { type GField } from "@/components/person/ProfileGroups";
+import { calculateAge } from "@/lib/age";
 import type { PersonContext } from "@/lib/person-contexts";
-import { formatFieldValue } from "@/lib/participant-fields";
 import AdultFoodCard from "@/components/adults/AdultFoodCard";
 
 import { Fragment, use, useEffect, useState } from "react";
@@ -10,7 +10,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { toBoolean } from "@/lib/participant-fields";
 import PendingChanges, { type PendingChange } from "@/components/children/PendingChanges";
 import PersonDocuments from "@/components/children/PersonDocuments";
 import { copyPortalLink, portalComposeHref } from "@/components/children/portal-link";
@@ -62,7 +61,6 @@ type Detail = {
 
 const inputClass =
   "w-full rounded-lg border border-mist bg-paper-2 px-3 py-2 text-[14px] text-ink focus:outline-none focus:ring-1 focus:ring-ember";
-const btnPrimary = "rounded-lg bg-ember px-4 py-2 text-[14px] font-medium text-white hover:bg-ember-hover disabled:opacity-50";
 const btn = "rounded-lg border border-mist px-3 py-1.5 text-[13px] text-ink hover:bg-paper-2 disabled:opacity-50";
 const sectionTitle = "mb-2 text-[13px] font-semibold uppercase tracking-wide text-ink-secondary";
 const date = (d: string | null) => (d ? new Date(d).toLocaleDateString("cs-CZ", { timeZone: "UTC" }) : "—");
@@ -76,7 +74,7 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
   const [deletePreview, setDeletePreview] = useState<PersonDeletePreview | null>(null);
   // Osoba page (2026-11-29): the picked event context ("" = everything) and the section being edited.
   const [ctxId, setCtxId] = useState("");
-  const [editing, setEditing] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // Opened from an event's participant detail: that event as the context.
   useEffect(() => {
     const akce = new URLSearchParams(window.location.search).get("akce");
@@ -110,14 +108,7 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  async function saveProfile() {
-    setSaving(true);
-    setMessage(null);
-    const res = await fetch(`/api/children/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values }) });
-    setSaving(false);
-    setMessage(res.ok ? t("childProfile.saved") : t("children.errorFailed"));
-    if (res.ok) load();
-  }
+
 
   // Adult member (slice 3 A): leaders/supporters are people in the register too.
   async function setAdult(isAdult: boolean) {
@@ -188,92 +179,123 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
     access !== "hidden" && (
       <span className="ml-1.5 rounded bg-paper-2 px-1.5 py-0.5 text-[11px] text-ink-secondary">{t(`portalAccess.${access}`)}</span>
     );
-  const setValue = (key: string, v: string) => setValues((p) => ({ ...p, [key]: v }));
   // Slice 5: only the person's audience, but a stored value is never hidden.
   const shownField = (f: Field) => (f.active && appliesTo(f.audience, data.isAdult)) || !!values[f.key];
-  // Sections as parents see them: Základní, Podrobné, the organization's own, then Interní (hidden from parents).
-  type Item = { key: string; label: string; builtin?: boolean; field?: Field };
-  const validSection = (f: Field) => !!f.profileSection && (data.sections ?? []).some((x) => x.key === f.profileSection);
-  const shown = data.fields.filter(shownField);
-  const asItem = (f: Field): Item => ({ key: f.key, label: f.label, field: f });
-  const groups: { id: string; title: string; note?: string; items: Item[] }[] = [
-    { id: "basic", title: t("person.groupBasic"), items: [...BUILTINS.map((k) => ({ key: k, label: labelOf(k), builtin: true })), ...shown.filter((f) => f.portalAccess !== "hidden" && f.level !== "detailed" && !validSection(f)).map(asItem)] },
-    { id: "detailed", title: t("person.groupDetailed"), items: shown.filter((f) => f.portalAccess !== "hidden" && f.level === "detailed" && !validSection(f)).map(asItem) },
-    ...(data.sections ?? []).map((sec) => ({ id: `s:${sec.key}`, title: sec.label, items: shown.filter((f) => f.portalAccess !== "hidden" && f.profileSection === sec.key).map(asItem) })),
-    { id: "internal", title: t("person.groupInternal"), note: t("person.groupInternalNote"), items: shown.filter((f) => f.portalAccess === "hidden").map(asItem) },
-  ].filter((g) => g.items.length > 0);
+  // The one person page, "Vše o osobě" (2026-11-30): the fields in the order and sections parents see; an empty
+  // field says which of the person's current events need it; an event chip shows the person as that event does.
   const ctx = (data.contexts ?? []).find((c) => c.participantId === ctxId) ?? null;
-  const startEdit = (gid: string) => {
-    setValues({ ...data.values });
-    setEditing(gid);
-  };
+  const profileFields: GField[] = [
+    ...BUILTINS.map((k) => ({ key: k, label: labelOf(k), fieldType: k === "datum_narozeni" ? "date" : "text", options: null, builtin: true })),
+    ...data.fields.filter(shownField).map((f) => ({ key: f.key, label: f.label, fieldType: f.fieldType, options: f.options, level: f.level, profileSection: f.profileSection ?? null, portalAccess: f.portalAccess })),
+  ];
+  const needs: Record<string, string[]> = {};
+  for (const c of (data.contexts ?? []).filter((x) => x.current)) for (const k of c.missing) (needs[k] ??= []).push(c.eventName);
+  async function saveValues(draft: Record<string, string>) {
+    const res = await fetch(`/api/children/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: draft }) });
+    setMessage(res.ok ? t("childProfile.saved") : t("children.errorFailed"));
+    if (res.ok) await load();
+    return res.ok;
+  }
+  // Reordering (admin): the order + section of every field and the sections' order -- the organization's settings.
+  async function saveOrder(order: { key: string; section: string | null; level: "basic" | "detailed" }[], sectionOrder: string[]) {
+    const byKey = new Map(data!.fields.map((f) => [f.key, f]));
+    const shownKeys = new Set(order.map((o) => o.key));
+    const items = [...order.map((o) => ({ key: o.key, profileSection: o.section })), ...data!.fields.filter((f) => !shownKeys.has(f.key)).map((f) => ({ key: f.key }))];
+    const res = await fetch("/api/participant-field-templates/order", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }) });
+    const levels = order.filter((o) => (byKey.get(o.key)?.level ?? "basic") !== o.level);
+    await Promise.all(levels.map((o) => fetch(`/api/participant-field-templates/${encodeURIComponent(o.key)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ level: o.level }) })));
+    const secs = sectionOrder.map((k) => (data!.sections ?? []).find((x) => x.key === k)).filter(Boolean);
+    const res2 = await fetch("/api/organizations/profile-sections", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sections: secs }) });
+    setMessage(res.ok && res2.ok ? t("childProfile.saved") : t("children.errorFailed"));
+    await load();
+    return res.ok && res2.ok;
+  }
+  const memberYears = data.participants.filter((p) => p.event.kind === "membership" && p.registrationStatus === "accepted" && p.event.membershipYear).map((p) => p.event.membershipYear!);
+  const age = data.dateOfBirth ? calculateAge(data.dateOfBirth) : null;
+  const previewHref = `/children/nahled/${data.family ? `f_${data.family.id}` : id}`;
 
   return (
-    <div className="mx-auto max-w-5xl p-4 md:p-8">
+    <div className="mx-auto max-w-6xl p-4 md:p-8">
       {back}
-      <h1 className="mb-1 mt-2 text-[22px] font-semibold text-ink">{data.name}</h1>
-      <p className="mb-2 text-[13px] text-ink-secondary">
-        {t("children.colBirth")}: {date(data.dateOfBirth)}
-      </p>
-      {data.isAdult && (
-        <p className="mb-2 text-[13px] text-ink-secondary">
-          {data.authors?.length ? t("payerLink.adultLinked", { names: data.authors.map((a) => a.canonicalName).join(", ") }) : t("payerLink.adultNotLinked")}{" "}
-          <a href="/authors" className="text-ember hover:underline">
-            {t("nav.authors")}
-          </a>
-          {!!data.vehicles?.length && <> · {t("payerLink.adultVehicles", { names: data.vehicles.map((v) => v.label).join(", ") })}</>}
-        </p>
+      {/* Header (the design): name, a few facts, the chips, the actions. The person's settings (adult, outside the
+          organization, inactive, the portal link) are under "⋯ Nastavení osoby". */}
+      <div className="mb-4 mt-2 flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <h1 className="text-[24px] font-semibold text-ink">{data.name}</h1>
+            <span className="text-[14px] text-ink-secondary">
+              {age != null && t("person.ageYears", { n: String(age) })}
+              {` · ${t(data.isAdult ? "person.adult" : "person.child")}`}
+              {data.family && ` · ${t("families.memberOf", { name: data.family.name })}`}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {[...new Set(memberYears)].sort((x, y) => y - x).slice(0, 2).map((y) => (
+              <span key={y} className="rounded-full bg-pine/15 px-2.5 py-0.5 text-[12.5px] font-medium text-pine">{t("person.memberYear", { year: String(y) })}</span>
+            ))}
+            {data.leftAt && <span className="rounded-full bg-mist px-2.5 py-0.5 text-[12.5px] text-ink-secondary">{t("people.inactive")}</span>}
+            {data.external && <span className="rounded-full bg-mist px-2.5 py-0.5 text-[12.5px] text-ink-secondary">{t("people.external")}</span>}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href={previewHref} className={btn}>
+            {t("portalPreview.open")}
+          </Link>
+          <button onClick={() => router.push(portalComposeHref([id]))} className={btn}>
+            {t("childProfile.sendLink")}
+          </button>
+          <button onClick={copyLink} disabled={saving} className={btn}>
+            {t("childProfile.copyLink")}
+          </button>
+          <button type="button" onClick={() => setSettingsOpen((o) => !o)} aria-expanded={settingsOpen} className={btn}>
+            ⋯ {t("person.settings")}
+          </button>
+        </div>
+      </div>
+      {settingsOpen && (
+        <section className="mb-4 flex flex-col gap-2 rounded-lg border border-mist bg-paper-2 p-3 text-[13px] text-ink">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={data.isAdult} disabled={saving} onChange={(e) => setAdult(e.target.checked)} />
+            {t("people.isAdult")}
+          </label>
+          {data.isAdult && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={!!data.external} disabled={saving} onChange={(e) => setExternal(e.target.checked)} />
+              {t("people.external")}
+            </label>
+          )}
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={!!data.leftAt} disabled={saving} onChange={(e) => setInactive(e.target.checked)} />
+            {t("people.inactive")}
+            {data.leftAt && (
+              <span className="text-ink-secondary">
+                — {t(data.leftVia === "portal" ? "people.leftViaPortal" : "people.leftViaAdmin", { date: date(data.leftAt) })}
+                {data.leftNote && `: ${data.leftNote}`}
+              </span>
+            )}
+          </label>
+          {data.isAdult && (
+            <p className="text-ink-secondary">
+              {data.authors?.length ? t("payerLink.adultLinked", { names: data.authors.map((a) => a.canonicalName).join(", ") }) : t("payerLink.adultNotLinked")}{" "}
+              <a href="/authors" className="text-ember hover:underline">{t("nav.authors")}</a>
+              {!!data.vehicles?.length && <> · {t("payerLink.adultVehicles", { names: data.vehicles.map((v) => v.label).join(", ") })}</>}
+            </p>
+          )}
+          <p className="text-ink-secondary">
+            {data.portalUrl ? t("childProfile.portalHasLink") : t("childProfile.portalNoLink")}
+            {data.family && ` ${t("families.childLinkHint", { name: data.family.name })}`}
+          </p>
+          {data.portalUrl && (
+            <button onClick={regenerate} disabled={saving} className={btn + " self-start"}>
+              {t("childProfile.newLink")}
+            </button>
+          )}
+        </section>
       )}
-      <label className="mb-5 flex items-center gap-2 text-[13px] text-ink">
-        <input type="checkbox" checked={data.isAdult} disabled={saving} onChange={(e) => setAdult(e.target.checked)} />
-        {t("people.isAdult")}
-      </label>
-      {data.isAdult && (
-        <label className="-mt-3 mb-5 flex items-center gap-2 text-[13px] text-ink">
-          <input type="checkbox" checked={!!data.external} disabled={saving} onChange={(e) => setExternal(e.target.checked)} />
-          {t("people.external")}
-        </label>
-      )}
-      <label className="-mt-3 mb-5 flex items-center gap-2 text-[13px] text-ink">
-        <input type="checkbox" checked={!!data.leftAt} disabled={saving} onChange={(e) => setInactive(e.target.checked)} />
-        {t("people.inactive")}
-        {data.leftAt && (
-          <span className="text-ink-secondary">
-            — {t(data.leftVia === "portal" ? "people.leftViaPortal" : "people.leftViaAdmin", { date: date(data.leftAt) })}
-            {data.leftNote && `: ${data.leftNote}`}
-          </span>
-        )}
-      </label>
-      {data.family && <p className="-mt-3 mb-5 text-[13px] text-ink-secondary">{t("families.memberOf", { name: data.family.name })}</p>}
       {message && <p className="mb-4 text-[13px] text-ink">{message}</p>}
 
-      <div className="flex flex-col gap-8">
-        <section className="rounded-lg border border-mist bg-paper-2 p-3">
-          <h2 className={sectionTitle}>{t("childProfile.portalTitle")}</h2>
-          <p className="mb-2 text-[12.5px] text-ink-secondary">{data.portalUrl ? t("childProfile.portalHasLink") : t("childProfile.portalNoLink")}</p>
-          {data.family && <p className="mb-2 text-[12.5px] text-ink-secondary">{t("families.childLinkHint", { name: data.family.name })}</p>}
-          <div className="flex flex-wrap gap-2">
-            <button onClick={copyLink} disabled={saving} className={btn}>
-              {t("childProfile.copyLink")}
-            </button>
-            {/* Read-only preview of what the parents see (a family member: the family's portal). */}
-            <Link href={`/children/nahled/${data.family ? `f_${data.family.id}` : id}`} className={btn}>
-              {t("portalPreview.open")}
-            </Link>
-            {data.portalUrl && (
-              <button onClick={regenerate} disabled={saving} className={btn}>
-                {t("childProfile.newLink")}
-              </button>
-            )}
-            <button onClick={() => router.push(portalComposeHref([id]))} className={btn}>
-              {t("childProfile.sendLink")}
-            </button>
-          </div>
-        </section>
-
-        <PendingChanges changes={data.pendingChanges} onDecided={load} />
-
-        {/* The event context (2026-11-29): everything about the person, or as one event sees them. */}
+      <div className="flex flex-col gap-6">
+        {/* The event context: everything about the person, or as one event sees them. */}
         {(data.contexts ?? []).length > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-mist bg-paper-2 px-3 py-2">
             <span className="text-[12px] font-semibold uppercase tracking-wide text-ink-secondary">{t("person.context")}</span>
@@ -290,95 +312,47 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
             {ctx && <span className="ml-auto text-[12px] text-ink-secondary">{t("person.contextHint")}</span>}
           </div>
         )}
-        {ctx && (
-          <section className="rounded-lg border-2 border-ember p-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-[15px] font-semibold text-ink">{ctx.eventName}</h2>
-              <span className="text-[13px] text-ink-secondary">
-                {t(ctx.status === "accepted" ? "person.statusAccepted" : "person.statusPending")}
-                {ctx.price != null && ` · ${ctx.price} Kč`}
-                {ctx.missing.length > 0 && <span className="text-amber-700"> · {t("person.missingCount", { n: String(ctx.missing.length) })}</span>}
-              </span>
-            </div>
-            {ctx.docs.length > 0 && (
-              <p className="mt-1 text-[13px] text-ink">
-                {ctx.docs.map((d) => `${d.state === "received" ? "✓" : d.state === "pending" ? "…" : "✗"} ${d.name}`).join(" · ")}
-              </p>
-            )}
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Link href={`/events/${ctx.eventId}/participants/${ctx.participantId}`} className={btn}>{t("person.openInEvent")}</Link>
-              <Link href={`/events/${ctx.eventId}/health/participants/${ctx.participantId}`} className={btn}>{t("person.openHealth")}</Link>
-            </div>
-          </section>
-        )}
 
-        <div className="grid gap-8 lg:grid-cols-2">
-          {/* Osoba (2026-11-29, docs/person-views-analysis-2026-11-29.md): the person's fields in the sections and
-              order parents see (Pole → Portál), "Interní" = hidden from parents; an event context marks what that
-              event uses (●) and what it needs and is missing (amber). Editing per section (✎). */}
-          <section className="flex flex-col gap-3">
-            <h2 className={sectionTitle}>{t("childProfile.profileTitle")}</h2>
-            {groups.map((g) => {
-              const edit = editing === g.id;
-              return (
-                <div key={g.id} className="rounded-lg border border-mist p-3">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="text-[12.5px] font-semibold uppercase tracking-wide text-ink-secondary">
-                      {g.title}
-                      {g.note && <span className="ml-1 font-normal normal-case tracking-normal">· {g.note}</span>}
-                    </h3>
-                    {!edit && (
-                      <button type="button" onClick={() => startEdit(g.id)} className="rounded-lg border border-mist px-2 py-0.5 text-[12px] text-ink-secondary hover:bg-paper-2 hover:text-ink">
-                        ✎ {t("person.editSection")}
-                      </button>
-                    )}
-                  </div>
-                  <div className={edit ? "flex flex-col gap-3" : "grid gap-x-4 gap-y-2 sm:grid-cols-2"}>
-                    {g.items.map((it) => {
-                      const used = !ctx || ctx.used.includes(it.key) || it.builtin;
-                      const missing = !!ctx && ctx.missing.includes(it.key);
-                      const calc = data.calculated?.[it.key];
-                      if (edit && !calc) {
-                        return it.builtin ? (
-                          <label key={it.key} className="text-[13px] text-ink-secondary">
-                            {labelOf(it.key)}
-                            <input type={it.key === "datum_narozeni" ? "date" : "text"} value={values[it.key] ?? ""} onChange={(e) => setValue(it.key, e.target.value)} className={inputClass + " mt-1"} />
-                          </label>
-                        ) : (
-                          <ProfileInput key={it.key} field={it.field!} value={values[it.key] ?? ""} onChange={(v) => setValue(it.key, v)} badge={accessBadge(it.field!.portalAccess)} />
-                        );
-                      }
-                      if (edit && calc) return <CalcValue key={it.key} label={it.label} value={calc.value} info={calc} t={t} />;
-                      return (
-                        <div key={it.key} className={"min-w-0 rounded-lg px-2 py-1 " + (missing ? "border border-amber-500/70 bg-amber-500/10" : "") + (used ? "" : " opacity-45")}>
-                          <div className="flex items-start gap-1.5 text-[12px] text-ink-secondary">
-                            {ctx && <span aria-hidden="true" className={"mt-1 inline-block h-2 w-2 shrink-0 rounded-full " + (used ? "bg-ember" : "border border-ink-secondary/50")} />}
-                            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{it.label}</span>
-                            {calc && <CalcMark info={calc} t={t} />}
-                            {it.field && it.field.portalAccess !== "hidden" && <span className="shrink-0 text-[10.5px]">{t(`portalAccess.${it.field.portalAccess}`)}</span>}
-                          </div>
-                          <div className="text-[14px] text-ink [overflow-wrap:anywhere]">{calc ? calc.value || "—" : it.field ? formatFieldValue(values[it.key], it.field.fieldType as never, it.field.options) : values[it.key] || "—"}</div>
-                          {missing && <div className="text-[11.5px] text-amber-700">{t("person.missingFor", { event: ctx!.eventName })}</div>}
-                        </div>
-                      );
-                    })}
-                  </div>
-                  {edit && (
-                    <div className="mt-3 flex gap-2">
-                      <button type="button" onClick={async () => (await saveProfile(), setEditing(null))} disabled={saving} className={btnPrimary}>
-                        {saving ? t("common.loading") : t("common.save")}
-                      </button>
-                      <button type="button" onClick={() => (setValues({ ...data.values }), setEditing(null))} className={btn}>
-                        {t("common.cancel")}
-                      </button>
-                    </div>
-                  )}
+        <div className="flex flex-wrap items-start gap-6">
+          <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
+            <ProfileGroups
+              fields={profileFields}
+              sections={data.sections ?? []}
+              values={data.values}
+              calculated={data.calculated}
+              used={ctx ? new Set(ctx.used) : null}
+              needs={ctx ? Object.fromEntries(ctx.missing.map((k) => [k, [ctx.eventName]])) : needs}
+              hideUnused={false}
+              hiddenFields={[]}
+              hiddenGroups={[]}
+              canEdit={() => true}
+              onSave={saveValues}
+              reorder={ctx ? undefined : { onSaveOrder: saveOrder }}
+              t={t}
+            />
+          </div>
+
+          <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-6">
+            {ctx && (
+              <section className="rounded-lg border-2 border-ember p-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="text-[15px] font-semibold text-ink">{ctx.eventName}</h2>
+                  <span className="text-[13px] text-ink-secondary">
+                    {t(ctx.status === "accepted" ? "person.statusAccepted" : "person.statusPending")}
+                    {ctx.price != null && ` · ${ctx.price} Kč`}
+                    {ctx.missing.length > 0 && <span className="text-amber-700"> · {t("person.missingCount", { n: String(ctx.missing.length) })}</span>}
+                  </span>
                 </div>
-              );
-            })}
-          </section>
-
-          <div className="flex flex-col gap-8">
+                {ctx.docs.length > 0 && (
+                  <p className="mt-1 text-[13px] text-ink">{ctx.docs.map((d) => `${d.state === "received" ? "✓" : d.state === "pending" ? "…" : "✗"} ${d.name}`).join(" · ")}</p>
+                )}
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Link href={`/events/${ctx.eventId}/participants/${ctx.participantId}`} className={btn}>{t("person.openInEvent")}</Link>
+                  <Link href={`/events/${ctx.eventId}/health/participants/${ctx.participantId}`} className={btn}>{t("person.openHealth")}</Link>
+                </div>
+              </section>
+            )}
+            <PendingChanges changes={data.pendingChanges} onDecided={load} />
             <section className="flex flex-col gap-2">
               <h2 className={sectionTitle}>
                 {/* An adult's first contact row is their own e-mail and phone (2026-11-26), not a guardian. */}
@@ -538,45 +512,5 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
         </section>
       </div>
     </div>
-  );
-}
-
-// One org-wide field by its type; values are plain strings ("true"/"false" for booleans), as on participants.
-function ProfileInput({ field, value, onChange, badge }: { field: Field; value: string; onChange: (v: string) => void; badge: React.ReactNode }) {
-  if (field.fieldType === "boolean" || field.fieldType === "consent") {
-    return (
-      <label className="flex items-center gap-2 text-[13px] text-ink-secondary">
-        <input type="checkbox" checked={toBoolean(value, field.options) === "true"} onChange={(e) => onChange(String(e.target.checked))} />
-        {field.label}
-        {badge}
-      </label>
-    );
-  }
-  const options = Array.isArray(field.options) ? field.options.filter((o): o is string => typeof o === "string") : [];
-  return (
-    <label className="text-[13px] text-ink-secondary">
-      {field.label}
-      {badge}
-      {field.fieldType === "select" ? (
-        <select value={value} onChange={(e) => onChange(e.target.value)} className={inputClass + " mt-1"}>
-          <option value="">—</option>
-          {[...new Set([...options, ...(value && !options.includes(value) ? [value] : [])])].map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </select>
-      ) : field.fieldType === "longtext" || field.fieldType === "multi" ? (
-        // Several choices: one per line here (the portal shows ticks).
-        <textarea rows={3} value={value} onChange={(e) => onChange(e.target.value)} className={inputClass + " mt-1"} />
-      ) : (
-        <input
-          type={field.fieldType === "number" ? "number" : field.fieldType === "date" ? "date" : field.fieldType === "email" ? "email" : field.fieldType === "phone" ? "tel" : "text"}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className={inputClass + " mt-1"}
-        />
-      )}
-    </label>
   );
 }
