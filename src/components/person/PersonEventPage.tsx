@@ -10,14 +10,12 @@ import { composeHref } from "@/lib/compose-handoff";
 import { allows, contextList, resolveView, showsBlock, type ViewContext, type ViewsSetting } from "@/lib/person-view";
 import ProfileGroups, { type GField } from "@/components/person/ProfileGroups";
 import ParticipantGuardians, { type EditGuardian } from "@/components/person/ParticipantGuardians";
-import RegistrationDocuments from "@/components/person/RegistrationDocuments";
-import HealthIncidents from "@/components/person/HealthIncidents";
-import HealthNotesBox, { useHealthNotes } from "@/components/health/HealthNotesBox";
-import ParentQuestions from "@/components/health/ParentQuestions";
-import MedPlansEditor from "@/components/health/MedPlansEditor";
+import RegistrationBlocks from "@/components/person/RegistrationBlocks";
+import PersonBlocks from "@/components/person/PersonBlocks";
+import { saveFieldOrder } from "@/components/person/save-field-order";
+import { portalComposeHref } from "@/components/children/portal-link";
 import SendSummaryModal from "@/components/health/SendSummaryModal";
 import StatusUpdateButton from "@/components/mail/StatusUpdateButton";
-import { AllergenList } from "@/components/kitchen/ui";
 import { calculateAge } from "@/lib/age";
 import type { CalcInfo } from "@/components/fields/CalcValue";
 
@@ -46,7 +44,6 @@ type Core = {
 };
 type LayoutField = { key: string; label: string; fieldType: string; options: unknown; kind: string; surfaces: string[] };
 type Meta = { templates: (GField & { audience: string })[]; sections: { key: string; label: string }[]; orgViews: ViewsSetting; eventViews: ViewsSetting; isAdmin: boolean };
-type Health = { customFieldValues: Record<string, string> | null; dietState?: { status: string; allergens: string[]; dietFlags: string[] } | null };
 
 const box = "rounded-lg border border-mist bg-paper p-3";
 const h2 = "mb-2 text-[12.5px] font-semibold uppercase tracking-wide text-ink-secondary";
@@ -64,28 +61,22 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
   const [meta, setMeta] = useState<Meta | null>(null);
   const [fields, setFields] = useState<LayoutField[]>([]);
   const [modules, setModules] = useState<Record<string, boolean>>({});
-  const [health, setHealth] = useState<Health | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [adjacent, setAdjacent] = useState<{ prev: string | null; next: string | null }>({ prev: null, next: null });
-  const [planPrefill, setPlanPrefill] = useState<{ text: string; nonce: number } | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const notes = useHealthNotes(eventId, participantId, "detail", 0);
 
+  const loadMeta = () => fetch(`/api/person-view?eventId=${eventId}`).then((r) => (r.ok ? r.json() : null)).then((d) => d && setMeta(d)).catch(() => {});
   const loadCore = () =>
     fetch(`/api/participants/${participantId}/core`)
       .then(async (r) => (r.ok ? setCore(await r.json()) : setNotFound(true)))
       .catch(() => setNotFound(true));
   useEffect(() => {
     loadCore();
-    fetch(`/api/person-view?eventId=${eventId}`).then((r) => (r.ok ? r.json() : null)).then((d) => d && setMeta(d)).catch(() => {});
+    loadMeta();
     fetch(`/api/events/${eventId}/participant-layout`).then((r) => (r.ok ? r.json() : null)).then((d) => d && setFields(d.fields)).catch(() => {});
     fetch(`/api/events/${eventId}/modules/mine`).then((r) => (r.ok ? r.json() : {})).then(setModules).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, participantId]);
-  useEffect(() => {
-    if (!modules.health) return;
-    fetch(`/api/participants/${participantId}`).then((r) => (r.ok ? r.json() : null)).then((d) => d && setHealth(d)).catch(() => {});
-  }, [modules.health, participantId]);
   // Previous / next as the list last showed them (each list keeps its own order).
   useEffect(() => {
     const key = context === "health" ? `healthOrder:${eventId}` : `participantOrder:${eventId}`;
@@ -130,8 +121,6 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
   }));
   const appliesTo = (a: string) => a === "both" || (a === "adults") === core.isAdult;
   const profileFields: GField[] = [...builtins, ...meta.templates.filter((f) => appliesTo(f.audience) || !!core.customFieldValues[f.key])];
-  // Answers only this event asks (no organization field behind them).
-  const eventOnly: GField[] = fields.filter((f) => f.kind === "custom" && !templateKeys.has(f.key) && f.fieldType !== "image").map((f) => ({ key: f.key, label: f.label, fieldType: f.fieldType, options: f.options, level: "basic" }));
   const values: Record<string, string> = {
     ...core.customFieldValues,
     participant_first_name: core.firstName ?? "",
@@ -167,7 +156,6 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
   }
   const guardians: EditGuardian[] = core.guardians.map((g) => ({ id: g.id, name: g.name ?? "", email: g.email, relationship: g.relationship ?? "", phone: g.phone ?? "", receivesCommunications: g.receivesCommunications, extra: g.extra ?? {} }));
   const accepted = core.registrationStatus === "accepted";
-  const medsNotes = health?.customFieldValues?.medsNotes ?? core.customFieldValues.medsNotes;
   const age = core.dateOfBirth ? calculateAge(core.dateOfBirth) : null;
 
   return (
@@ -218,6 +206,11 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
               {t("portalPreview.open")}
             </Link>
           )}
+          {core.childId && isAdmin && allows(view, "sendLink") && (
+            <Link href={portalComposeHref([core.childId])} className={btn}>
+              {t("childProfile.sendLink")}
+            </Link>
+          )}
           {modules.mail && view.base === "event" && <StatusUpdateButton eventId={eventId} participantId={participantId} className={btn} />}
           {healthAccess && allows(view, "incidents") && (
             <button type="button" onClick={() => router.push(`/events/${eventId}/health/participants/${participantId}/incident`)} className={btnPrimary}>
@@ -260,45 +253,7 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
 
       <div className="flex flex-wrap items-start gap-4">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
-          {healthAccess && showsBlock(view, "healthNotes") && (
-            <section className={box}>
-              <h2 className={h2}>{t("participantDetail.notesTitle")}</h2>
-              <HealthNotesBox notes={notes} className="text-[14px] text-ink" />
-            </section>
-          )}
-          {healthAccess && showsBlock(view, "diet") && health?.dietState && (
-            <section className={box}>
-              <h2 className={h2}>{t("person.diet")}</h2>
-              <AllergenList codes={health.dietState.allergens} empty={t("person.noAllergens")} />
-            </section>
-          )}
-          {healthAccess && showsBlock(view, "incidents") && (
-            <section className={box}>
-              <HealthIncidents eventId={eventId} participantId={participantId} />
-            </section>
-          )}
-          {healthAccess && showsBlock(view, "medsReported") && medsNotes && (
-            <section className={box + " flex flex-wrap items-center justify-between gap-2 text-[14px]"}>
-              <p>
-                <strong>{t("medPlansSection.reportedLabel")}:</strong> {medsNotes}
-              </p>
-              {allows(view, "medPlans") && (
-                <button type="button" onClick={() => setPlanPrefill({ text: medsNotes, nonce: Date.now() })} className="text-[13px] text-ember hover:underline">
-                  {t("medPlansSection.convertToPlanButton")}
-                </button>
-              )}
-            </section>
-          )}
-          {healthAccess && showsBlock(view, "medPlans") && (
-            <section className={box}>
-              <MedPlansEditor eventId={eventId} participantId={participantId} prefillNotes={planPrefill} />
-            </section>
-          )}
-          {healthAccess && showsBlock(view, "parentQuestions") && (
-            <section className={box}>
-              <ParentQuestions eventId={eventId} participantId={participantId} />
-            </section>
-          )}
+          <RegistrationBlocks eventId={eventId} participantId={participantId} view={view} isAdmin={isAdmin} part="main" templateKeys={templateKeys} />
           {showsBlock(view, "groups") && (
             <ProfileGroups
               fields={profileFields}
@@ -312,65 +267,22 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
               hiddenGroups={view.hiddenBlocks.filter((b) => b.startsWith("group:"))}
               canEdit={(k) => (BUILTINS.includes(k) ? allows(view, "editProfile") && (participantsAccess || isAdmin) : canEdit(k))}
               onSave={saveValues}
-              t={t}
-            />
-          )}
-          {showsBlock(view, "eventAnswers") && eventOnly.length > 0 && (
-            <ProfileGroups
-              fields={eventOnly}
-              sections={[]}
-              values={values}
-              calculated={core.calculated}
-              used={null}
-              needs={needs}
-              hideUnused={false}
-              hiddenFields={view.hiddenFields}
-              hiddenGroups={[]}
-              canEdit={(k) => allows(view, "editProfile") && (participantsAccess || isAdmin || (healthAccess && healthField(k)))}
-              onSave={saveValues}
-              singleTitle={t("person.eventOnlyTitle")}
+              reorder={isAdmin && allows(view, "reorder") ? { onSaveOrder: async (o, so) => { const ok = await saveFieldOrder(o, so, meta.templates, meta.sections); await loadMeta(); return ok; } } : undefined}
               t={t}
             />
           )}
         </div>
 
         <aside className="flex min-w-0 flex-[1_1_340px] flex-col gap-4">
-          {showsBlock(view, "registration") && (
-            <section className="rounded-lg border-2 border-ember bg-paper p-3">
-              <h2 className="mb-2 text-[15px] font-semibold text-ink">{t("person.registration")}</h2>
-              {core.pricing && (
-                <div className="mb-2 flex flex-wrap items-center gap-2 text-[13px]">
-                  <span className="text-ink-secondary">{t("priceRules.category")}:</span>
-                  <select
-                    value={core.pricing.category ?? ""}
-                    disabled={!allows(view, "priceCategory") || !participantsAccess}
-                    onChange={async (e) => {
-                      const res = await fetch(`/api/participants/${participantId}/core`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ priceCategory: e.target.value || null }) });
-                      if (res.ok) loadCore();
-                    }}
-                    className="rounded-lg border border-mist bg-paper-2 px-2 py-1 text-[13px]"
-                  >
-                    <option value="">{t("priceRules.categoryDefault")}</option>
-                    {core.pricing.categories.map((c) => (
-                      <option key={c.key} value={c.key}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="font-medium">{core.pricing.price != null ? `${core.pricing.price} Kč` : "—"}</span>
-                  {core.pricing.priceSent != null && core.pricing.priceSent !== core.pricing.price && <span className="text-amber-700">{t("priceRules.changedAfterSend", { old: String(core.pricing.priceSent), new: String(core.pricing.price ?? "—") })}</span>}
-                </div>
-              )}
-              {core.portalNote && <p className="mb-2 rounded bg-paper-2 px-2 py-1 text-[13px] text-ink">{t("person.portalNote")}: {core.portalNote}</p>}
-              {allows(view, "documents") ? <RegistrationDocuments eventId={eventId} participantId={participantId} onError={setMessage} /> : null}
-            </section>
-          )}
+          <RegistrationBlocks eventId={eventId} participantId={participantId} view={view} isAdmin={isAdmin} part="side" templateKeys={templateKeys} />
           {showsBlock(view, "guardians") && (
             <section className={box}>
               <h2 className={h2}>{t(core.isAdult ? "person.ownContactTitle" : "participantDetail.guardiansTitle")}</h2>
               <ParticipantGuardians participantId={participantId} isAdult={core.isAdult} initial={guardians} editable={allows(view, "editGuardians") && (participantsAccess || healthAccess)} />
             </section>
           )}
+          {/* The person's own parts (Lidé): changes, permanent documents, all events, communication -- admins. */}
+          {core.childId && isAdmin && <PersonBlocks childId={core.childId} view={view} guardians={false} />}
           {participantsAccess && allows(view, "deleteRegistration") && (
             <button type="button" onClick={removeRegistration} className="self-start text-[13px] text-red-600 hover:underline">
               {t("person.deleteRegistration")}

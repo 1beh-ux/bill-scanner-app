@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "@/lib/i18n";
-import { BLOCKS, FUNCTIONS, DEFAULTS, contextList, resolveView, type ViewContext, type ViewsSetting } from "@/lib/person-view";
+import { FUNCTIONS, DEFAULTS, contextList, resolveView, type ViewContext, type ViewsSetting } from "@/lib/person-view";
 
 // Pole → Pohledy na osobu (2026-11-30, src/lib/person-view.ts): what the one person page shows and allows in each
 // context -- the organization's defaults, or this event's override (only what it changes) -- and own views (e.g.
@@ -103,19 +103,46 @@ export default function ViewSettings({ eventId }: { eventId: string | null }) {
       <div className="grid gap-4 md:grid-cols-3">
         <fieldset className="flex flex-col gap-1 rounded-lg border border-mist p-3 text-[13px]">
           <legend className="px-1 text-[12px] font-semibold uppercase tracking-wide text-ink-secondary">{t("viewSettings.blocks")}</legend>
-          {[...groups, ...BLOCKS.filter((b) => b !== "groups").map((b) => ({ key: b, label: t(`viewSettings.block.${b}`) }))].map((b) => (
-            <label key={b.key} className="flex items-center gap-2">
-              <input type="checkbox" checked={!effective.hiddenBlocks.includes(b.key)} onChange={(e) => setList("hiddenBlocks", b.key, e.target.checked)} />
-              {b.label}
+          <span className="mt-1 text-[11.5px] font-semibold text-ink-secondary">{t("viewSettings.blocksData")}</span>
+          {groups.map((b) => (
+            <label key={b.key} className="flex items-start gap-2">
+              <input type="checkbox" className="mt-0.5" checked={!effective.hiddenBlocks.includes(b.key)} onChange={(e) => setList("hiddenBlocks", b.key, e.target.checked)} />
+              <span>
+                {b.label}
+                <span className="block text-[11.5px] text-ink-secondary">{t("viewSettings.groupHint")}</span>
+              </span>
             </label>
+          ))}
+          {(
+            [
+              ["blocksPerson", ["unused", "guardians", "changes", "personDocuments", "allEvents", "communication"]],
+              ["blocksRegistration", ["registration", "eventAnswers"]],
+              ["blocksHealth", ["healthNotes", "diet", "incidents", "medsReported", "medPlans", "parentQuestions"]],
+            ] as const
+          ).map(([title, keys]) => (
+            <div key={title} className="flex flex-col gap-1">
+              <span className="mt-2 text-[11.5px] font-semibold text-ink-secondary">{t(`viewSettings.${title}`)}</span>
+              {keys.map((b) => (
+                <label key={b} className="flex items-start gap-2">
+                  <input type="checkbox" className="mt-0.5" checked={!effective.hiddenBlocks.includes(b)} onChange={(e) => setList("hiddenBlocks", b, e.target.checked)} />
+                  <span>
+                    {t(`viewSettings.block.${b}`)}
+                    <span className="block text-[11.5px] text-ink-secondary">{t(`viewSettings.blockHint.${b}`)}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
           ))}
         </fieldset>
         <fieldset className="flex flex-col gap-1 rounded-lg border border-mist p-3 text-[13px]">
           <legend className="px-1 text-[12px] font-semibold uppercase tracking-wide text-ink-secondary">{t("viewSettings.functions")}</legend>
           {FUNCTIONS.map((f) => (
-            <label key={f} className="flex items-center gap-2">
-              <input type="checkbox" checked={!effective.disabledFunctions.includes(f)} onChange={(e) => setList("disabledFunctions", f, e.target.checked)} />
-              {t(`viewSettings.fn.${f}`)}
+            <label key={f} className="flex items-start gap-2">
+              <input type="checkbox" className="mt-0.5" checked={!effective.disabledFunctions.includes(f)} onChange={(e) => setList("disabledFunctions", f, e.target.checked)} />
+              <span>
+                {t(`viewSettings.fn.${f}`)}
+                <span className="block text-[11.5px] text-ink-secondary">{t(`viewSettings.fnHint.${f}`)}</span>
+              </span>
             </label>
           ))}
           <p className="mt-1 text-[11.5px] text-ink-secondary">{t("viewSettings.modulesHint")}</p>
