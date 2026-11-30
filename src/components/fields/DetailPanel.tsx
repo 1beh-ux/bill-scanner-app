@@ -8,7 +8,7 @@ import { RECOMMENDED_RULE, readContactRule } from "@/lib/contact-email";
 import FieldCard from "./FieldCard";
 import { ChoiceSettingsEditor, NewFieldForm } from "./FieldEditors";
 import { readChoiceSettings } from "@/lib/participant-fields";
-import { docsUsing, profileSections, type FmDocTemplate, type FmOverview, type FmVariable, type OvField } from "./types";
+import { docsUsing, type FmDocTemplate, type FmOverview, type FmVariable, type OvField } from "./types";
 
 // Redesign R7–R14 (2026-11-23): the one right-hand panel of the Fields screen. Whatever is selected -- a field, a
 // variable, a source, a place where fields are used -- shows its details here, every property editable in place or
@@ -74,6 +74,11 @@ export default function DetailPanel(p: Props) {
 }
 
 function FieldPanel({ overview, docs, field, onChanged, onPatch, onOpenTab, onRenamed }: Props & { field: OvField; onRenamed: (from: string, to: string, logId: string) => void }) {
+  // The organization's structure (sections in order, Základní / Podrobné included).
+  const [structure, setStructure] = useState<{ key: string; label: string; level: "basic" | "detailed"; builtin?: boolean }[]>([]);
+  useEffect(() => {
+    fetch("/api/organizations/profile-sections").then((r) => (r.ok ? r.json() : null)).then((d) => d && setStructure(d.structure)).catch(() => {});
+  }, [overview]);
   const { t } = useTranslations();
   const ticketEvent = overview.variables.some((v) => v.category === "order");
   const [editCalc, setEditCalc] = useState(false);
@@ -180,24 +185,24 @@ function FieldPanel({ overview, docs, field, onChanged, onPatch, onOpenTab, onRe
                     ))}
                   </select>
                 </label>
+                {/* The one field structure (2026-11-30): one section per field; its level follows the section
+                    (Pole → Struktura defines them). */}
                 <label>
-                  {t("fieldsManager.panel.level")}{" "}
-                  <select value={field.level ?? "basic"} onChange={(e) => onPatch(field.key, { level: e.target.value }, { level: field.level })} className={input}>
-                    <option value="basic">{t("fieldsManager.groupBasic")}</option>
-                    <option value="detailed">{t("fieldsManager.groupDetailed")}</option>
+                  {t("fieldsManager.panel.section")}{" "}
+                  <select
+                    value={field.profileSection && structure.some((x) => !x.builtin && x.key === field.profileSection) ? field.profileSection : (field.level ?? "basic")}
+                    onChange={(e) => {
+                      const sec = structure.find((x) => x.key === e.target.value);
+                      if (!sec) return;
+                      onPatch(field.key, { profileSection: sec.builtin ? null : sec.key, level: sec.level }, { profileSection: field.profileSection, level: field.level });
+                    }}
+                    className={input}
+                  >
+                    {structure.map((x) => (
+                      <option key={x.key} value={x.key}>{x.label}</option>
+                    ))}
                   </select>
                 </label>
-                {profileSections(overview).length > 0 && (
-                  <label>
-                    {t("fieldsManager.panel.section")}{" "}
-                    <select value={field.profileSection ?? ""} onChange={(e) => onPatch(field.key, { profileSection: e.target.value || null }, { profileSection: field.profileSection })} className={input}>
-                      <option value="">{t("fieldsManager.sectionByLevel")}</option>
-                      {profileSections(overview).map((s) => (
-                        <option key={s.key} value={s.key}>{s.label}</option>
-                      ))}
-                    </select>
-                  </label>
-                )}
               </div>
             )}
           </>

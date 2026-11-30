@@ -5,12 +5,12 @@ import { useTranslations } from "@/lib/i18n";
 import { BLOCKS, FUNCTIONS, DEFAULTS, columnsOf, contextList, resolveView, type LayoutEntry, type ViewContext, type ViewsSetting } from "@/lib/person-view";
 import DragColumns, { moveItem } from "@/components/person/DragColumns";
 import FieldOrderPanel from "@/components/person/FieldOrderPanel";
-import { groupFields } from "@/components/person/ProfileGroups";
+import { groupFields, structureOf, type StructSection } from "@/components/person/ProfileGroups";
 
 // Pole → Pohledy na osobu (2026-11-30, src/lib/person-view.ts): what the one person page shows and allows in each
 // context -- the organization's defaults, or this event's override (only what it changes) -- and own views (e.g.
 // "Kuchyně") for the organization or this event. Organization admins.
-type Meta = { templates: { key: string; label: string; fieldType: string; options: unknown; level: string | null; profileSection: string | null; portalAccess: string | null }[]; sections: { key: string; label: string }[]; orgViews: ViewsSetting; eventViews: ViewsSetting; isAdmin: boolean };
+type Meta = { templates: { key: string; label: string; fieldType: string; options: unknown; level: string | null; profileSection: string | null; portalAccess: string | null }[]; sections: StructSection[]; orgViews: ViewsSetting; eventViews: ViewsSetting; isAdmin: boolean };
 const btn = "rounded-lg border border-mist px-3 py-1.5 text-[13px] text-ink hover:bg-paper-2 disabled:opacity-50";
 const btnPrimary = "rounded-lg bg-ember px-3 py-1.5 text-[13px] font-medium text-white hover:bg-ember-hover disabled:opacity-50";
 
@@ -53,7 +53,8 @@ export default function ViewSettings({ eventId }: { eventId: string | null }) {
     setViews(scope === "org" ? { ...views, org: level } : { ...views, event: level });
     setMessage(null);
   };
-  const groups = [{ key: "group:basic", label: t("person.groupBasic") }, { key: "group:detailed", label: t("person.groupDetailed") }, ...meta.sections.map((s) => ({ key: `group:s:${s.key}`, label: s.label })), { key: "group:internal", label: t("person.groupInternal") }];
+  // The section cards = the one field structure (Základní, Podrobné and the own sections, in order).
+  const groups = structureOf(meta.sections, t).map((s) => ({ key: `group:${s.builtin ? s.key : `s:${s.key}`}`, label: s.label }));
   // All cards a view can have: each profile section, every block, "Smazat osobu".
   const allCards = [...groups.map((g) => g.key), ...BLOCKS.filter((b) => b !== "groups"), "delete"];
   const layoutCols = columnsOf(effective, allCards);

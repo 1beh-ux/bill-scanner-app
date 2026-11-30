@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { decideChange, profileFieldLabels, readGuardians, setGuardians, updateProfile } from "@/lib/child-profile";
 import { newPortalToken, portalUrl } from "@/lib/portal-gate";
-import { leftData, profileValues, readProfileSections } from "@/lib/portal-rules";
+import { leftData, profileValues, readStructure } from "@/lib/portal-rules";
 import { personContexts } from "@/lib/person-contexts";
 import { getActingOrgId, isOrgAdmin, notFound } from "@/lib/org-scope";
 import { optionsFor } from "@/lib/registration-fields";
@@ -72,7 +72,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     calculated: profileCalculated(templates, child),
     fields: templates.map((t) => ({ key: t.key, label: t.label, fieldType: t.fieldType, options: optionsFor(t, child.isAdult), active: t.active, portalAccess: t.portalAccess, audience: t.audience, level: t.level, profileSection: t.profileSection })),
     // The Osoba page (2026-11-29): the organization's portal sections and the event contexts.
-    sections: readProfileSections(org.portalProfileSections).map((s) => ({ key: s.key, label: s.label })),
+    // The one field structure (2026-11-30): Základní, Podrobné and the own sections, in order, with their level.
+    sections: readStructure(org.portalProfileSections),
     contexts: await personContexts(child, profileValues(child)),
     pendingChanges: changes.map((c) => ({ ...c, childName: child.name, fieldLabel: labels[c.fieldKey] ?? c.fieldKey })),
     portalUrl: portalToken ? await portalUrl(portalToken) : null,

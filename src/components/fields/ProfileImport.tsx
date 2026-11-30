@@ -6,6 +6,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { parseTable } from "@/lib/planning-import";
 import type { ImportPlan } from "@/lib/profile-import";
 import { NewFieldForm } from "@/components/fields/FieldEditors";
+import { groupFields, type StructSection } from "@/components/person/ProfileGroups";
 import type { FmOverview } from "@/components/fields/types";
 
 // Pole → Nástroje → Import údajů do profilů (2026-11-29, src/lib/profile-import.ts). Paste a table (from a Google
@@ -26,7 +27,7 @@ export default function ProfileImport({ overview }: { overview: FmOverview | nul
   const { t } = useTranslations();
   const confirm = useConfirm();
   const [fields, setFields] = useState<Field[]>([]);
-  const [sections, setSections] = useState<{ key: string; label: string }[]>([]);
+  const [sections, setSections] = useState<StructSection[]>([]);
   // Other identifying columns (2026-11-30): column → e-mail / phone / any field.
   const [match, setMatch] = useState<{ col: number; key: string }[]>([]);
   const [text, setText] = useState("");
@@ -118,13 +119,8 @@ export default function ProfileImport({ overview }: { overview: FmOverview | nul
   }
   // A field picker grouped like everywhere else: Základní, Podrobné, own sections, Interní.
   const fieldOptions = (extra?: React.ReactNode) => {
-    const valid = (f: Field) => !!f.profileSection && sections.some((x) => x.key === f.profileSection);
-    const groups = [
-      { label: t("person.groupBasic"), items: fields.filter((f) => f.portalAccess !== "hidden" && f.level !== "detailed" && !valid(f)) },
-      { label: t("person.groupDetailed"), items: fields.filter((f) => f.portalAccess !== "hidden" && f.level === "detailed" && !valid(f)) },
-      ...sections.map((x) => ({ label: x.label, items: fields.filter((f) => f.portalAccess !== "hidden" && f.profileSection === x.key) })),
-      { label: t("person.groupInternal"), items: fields.filter((f) => f.portalAccess === "hidden") },
-    ].filter((g) => g.items.length);
+    // The one field structure (2026-11-30): Základní, Podrobné and the own sections, as everywhere.
+    const groups = groupFields(fields.map((f) => ({ ...f, options: f.options ?? null })), sections, t).filter((g) => g.items.length).map((g) => ({ label: g.title, items: g.items }));
     return (
       <>
         {extra}

@@ -88,6 +88,7 @@ type Data = {
   name: string;
   members: Member[];
   profileSections: { key: string; label: string }[];
+  structure?: { key: string; label: string; builtin?: boolean }[];
   contacts: { name: string | null; email: string; phone: string | null; member: string | null }[];
   available: (EventRef & { id: string; registrationDeadline: string | null; location: string | null; info: string | null; memberIds: string[]; pricing: Pricing; steps: Record<string, Step> })[];
   // "Přidat člena rodiny" (slice 8 #1): family links only.
@@ -204,7 +205,7 @@ export default function PortalApp({
       {phase === "gate" && <Gate api={api} t={t} onPassed={load} />}
       {(phase === "gate" || phase === "unavailable") && help && <PortalHelp token={token} recovery={help.recovery} joinHref={help.joinHref} t={t} />}
       {phase === "ready" && data && profileMember && (
-        <ProfilePage key={profileMember.id} api={api} member={profileMember} sections={data.profileSections} t={t} onSaved={load} onBack={closeProfile} />
+        <ProfilePage key={profileMember.id} api={api} member={profileMember} sections={data.profileSections} structure={data.structure} t={t} onSaved={load} onBack={closeProfile} />
       )}
       {phase === "ready" && data && member && !profileMember && (
         <>
@@ -446,7 +447,7 @@ function showValue(f: Field, v: string, t: T) {
 
 // The profile page of one person (2026-10-22): every section -- Základní, Podrobné, the organization's
 // own (Šablony -> Účastníci) -- then the guardians and "Už nebude chodit". One save covers all fields.
-function ProfilePage({ api, member, sections, t, onSaved, onBack }: { api: string; member: Member; sections: { key: string; label: string }[]; t: T; onSaved: () => void; onBack: () => void }) {
+function ProfilePage({ api, member, sections, structure, t, onSaved, onBack }: { api: string; member: Member; sections: { key: string; label: string }[]; structure?: { key: string; label: string }[]; t: T; onSaved: () => void; onBack: () => void }) {
   const fields = member.profile.fields;
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.key, f.pending ?? f.value])));
   const [guardians, setGuardians] = useState<Guardian[]>(member.profile.guardiansPending ?? member.profile.guardians);
@@ -454,11 +455,16 @@ function ProfilePage({ api, member, sections, t, onSaved, onBack }: { api: strin
   const [message, setMessage] = useState<{ section: string; text: string } | null>(null);
   // Required by an upcoming registration and still empty -> highlighted.
   const missing = (f: Field) => !!f.requiredBy && !(f.pending ?? f.value).trim();
-  const cards = [
-    { key: "basic", title: t("portal.basicTitle"), hint: t("portal.profileHint") },
-    { key: "detailed", title: t("portal.detailedTitle"), hint: t("portal.detailedHint") },
-    ...sections.map((s) => ({ key: s.key, title: s.label, hint: null as string | null })),
-  ].filter((c) => fields.some((f) => f.section === c.key));
+  // The organization's structure (order and names, 2026-11-30); older data: Základní, Podrobné, own sections.
+  const cards = (
+    structure?.length
+      ? structure.map((s) => ({ key: s.key, title: s.label, hint: s.key === "basic" ? t("portal.profileHint") : s.key === "detailed" ? t("portal.detailedHint") : (null as string | null) }))
+      : [
+          { key: "basic", title: t("portal.basicTitle"), hint: t("portal.profileHint") },
+          { key: "detailed", title: t("portal.detailedTitle"), hint: t("portal.detailedHint") },
+          ...sections.map((s) => ({ key: s.key, title: s.label, hint: null as string | null })),
+        ]
+  ).filter((c) => fields.some((f) => f.section === c.key));
 
   async function patch(body: object, section: string) {
     setBusy(true);

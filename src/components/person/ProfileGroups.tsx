@@ -18,19 +18,28 @@ const inputClass = "w-full rounded-lg border border-mist bg-paper-2 px-3 py-2 te
 const btn = "rounded-lg border border-mist px-2.5 py-1 text-[12.5px] text-ink hover:bg-paper-2 disabled:opacity-50";
 const btnPrimary = "rounded-lg bg-ember px-3 py-1.5 text-[13px] font-medium text-white hover:bg-ember-hover disabled:opacity-50";
 
-export function groupFields(fields: GField[], sections: { key: string; label: string }[], t: T): Group[] {
-  const valid = (f: GField) => !!f.profileSection && sections.some((s) => s.key === f.profileSection);
-  const open = (f: GField) => f.builtin || f.portalAccess !== "hidden";
-  return [
-    { id: "basic", title: t("person.groupBasic"), items: fields.filter((f) => open(f) && f.level !== "detailed" && !valid(f)) },
-    { id: "detailed", title: t("person.groupDetailed"), items: fields.filter((f) => open(f) && f.level === "detailed" && !valid(f)) },
-    ...sections.map((s) => ({ id: `s:${s.key}`, title: s.label, custom: true, items: fields.filter((f) => open(f) && f.profileSection === s.key) })),
-    { id: "internal", title: t("person.groupInternal"), note: t("person.groupInternalNote"), items: fields.filter((f) => !open(f)) },
-  ];
+export type StructSection = { key: string; label: string; level?: "basic" | "detailed"; builtin?: boolean };
+/** The structure in order (2026-11-30): Základní, Podrobné and the own sections, as the organization set them.
+ *  A list without Základní / Podrobné (older data) gets them first. */
+export function structureOf(sections: StructSection[], t: T): StructSection[] {
+  if (sections.some((s) => s.key === "basic")) return sections;
+  return [{ key: "basic", label: t("person.groupBasic"), level: "basic", builtin: true }, { key: "detailed", label: t("person.groupDetailed"), level: "detailed", builtin: true }, ...sections];
+}
+/** The fields by section: a field in its own section, else Základní / Podrobné by its level. A field hidden from
+ *  parents stays in its section (marked) -- visibility isn't a category. */
+export function groupFields(fields: GField[], sections: StructSection[], t: T): Group[] {
+  const struct = structureOf(sections, t);
+  const own = (f: GField) => !!f.profileSection && struct.some((s) => !s.builtin && s.key === f.profileSection);
+  return struct.map((s) => ({
+    id: s.builtin ? s.key : `s:${s.key}`,
+    title: s.label,
+    custom: !s.builtin,
+    items: fields.filter((f) => (s.builtin ? !own(f) && (f.level === "detailed" ? "detailed" : "basic") === s.key : f.profileSection === s.key)),
+  }));
 }
 
 /** The section cards a person shows (the same rules as ProfileGroups): ids "group:<id>" with their titles. */
-export function shownGroupCards(fields: GField[], sections: { key: string; label: string }[], o: { used: Set<string> | null; needs: Record<string, string[]>; hideUnused: boolean; hiddenFields: string[]; hiddenGroups: string[] }, t: T): { id: string; title: string }[] {
+export function shownGroupCards(fields: GField[], sections: StructSection[], o: { used: Set<string> | null; needs: Record<string, string[]>; hideUnused: boolean; hiddenFields: string[]; hiddenGroups: string[] }, t: T): { id: string; title: string }[] {
   const visible = (f: GField) => !o.hiddenFields.includes(f.key) && (!o.hideUnused || !o.used || o.used.has(f.key) || f.builtin || (o.needs[f.key]?.length ?? 0) > 0);
   return groupFields(fields.filter(visible), sections, t)
     .filter((g) => g.items.length && !o.hiddenGroups.includes(`group:${g.id}`))
@@ -39,7 +48,7 @@ export function shownGroupCards(fields: GField[], sections: { key: string; label
 
 export default function ProfileGroups(props: {
   fields: GField[];
-  sections: { key: string; label: string }[];
+  sections: StructSection[];
   values: Record<string, string>;
   calculated?: Record<string, CalcInfo & { value: string }>;
   used: Set<string> | null;
@@ -199,7 +208,7 @@ export default function ProfileGroups(props: {
                       {used && <span aria-hidden="true" className={"mt-1 inline-block h-2 w-2 shrink-0 rounded-full " + (isUsed ? "bg-ember" : "border border-ink-secondary/50")} />}
                       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{f.label}</span>
                       {calc && <CalcMark info={calc} t={t} />}
-                      {f.portalAccess && f.portalAccess !== "hidden" && <span className="shrink-0 text-[10.5px]">{t(`portalAccess.${f.portalAccess}`)}</span>}
+                      {f.portalAccess && <span className={"shrink-0 text-[10.5px]" + (f.portalAccess === "hidden" ? " italic" : "")}>{f.portalAccess === "hidden" ? t("person.parentsDontSee") : t(`portalAccess.${f.portalAccess}`)}</span>}
                     </div>
                     <div className="text-[14px] text-ink [overflow-wrap:anywhere]">{calc ? calc.value || "—" : formatFieldValue(values[f.key], f.fieldType as never, f.options)}</div>
                     {need.length > 0 && <div className="text-[11.5px] text-amber-700">{t("person.neededBy", { events: need.join(", ") })}</div>}

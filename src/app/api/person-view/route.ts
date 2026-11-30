@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getActingOrgId, isOrgAdmin, requireOrgAdminEvent } from "@/lib/org-scope";
 import { requireAnyModuleAccess } from "@/lib/module-access";
-import { readProfileSections } from "@/lib/portal-rules";
+import { readStructure } from "@/lib/portal-rules";
 import { readViews } from "@/lib/person-view";
 
 // The one person view (2026-11-30, src/lib/person-view.ts).
@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
   ]);
   return NextResponse.json({
     templates,
-    sections: readProfileSections(org.portalProfileSections).map((s) => ({ key: s.key, label: s.label })),
+    sections: readStructure(org.portalProfileSections),
     orgViews: readViews(org.personViews),
     eventViews: readViews(eventViews),
     isAdmin: isOrgAdmin(user),

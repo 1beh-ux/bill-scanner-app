@@ -22,7 +22,7 @@ import {
   isEligible,
   profileValues,
   readEligibility,
-  type PortalAccessLevel, readProfileSections, sectionOf, PROFILE_CATEGORY_KEY, readProfileCategory, type ProfileCategory } from "@/lib/portal-rules";
+  type PortalAccessLevel, readProfileSections, readStructure, sectionOf, PROFILE_CATEGORY_KEY, readProfileCategory, type ProfileCategory } from "@/lib/portal-rules";
 import { eligibilityFacts, profileFieldLabels, proposeChange, updateProfile } from "@/lib/child-profile";
 import { buildVariableSymbol, effectivePriceCzk, fieldTextValues, isMember, resolvePaymentQrImage } from "@/lib/document-variables";
 import { readParticipantLayout, resolvePortalLayout } from "@/lib/participant-layout";
@@ -347,6 +347,8 @@ export async function portalData(scope: PortalScope) {
     name: scope.name,
     members,
     profileSections: sections,
+    // The one field structure (2026-11-30): the sections' order and names, Základní / Podrobné included.
+    structure: readStructure(org.portalProfileSections),
     // A family's contacts, each once (an adult member's own e-mail = that member).
     contacts: scope.kind === "family" ? familyContacts(scope.members).map((g) => ({ name: g.name, email: g.email, phone: g.phone, member: g.member })) : [],
     // "Přidat člena rodiny" (slice 8 #1): family links only.

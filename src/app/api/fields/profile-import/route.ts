@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getActingOrgId, isOrgAdmin } from "@/lib/org-scope";
-import { profileValues, readProfileSections } from "@/lib/portal-rules";
+import { profileValues, readStructure } from "@/lib/portal-rules";
 import { updateProfile } from "@/lib/child-profile";
 import { planProfileImport, type ImportMap } from "@/lib/profile-import";
 
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   if (body.action === "fields") {
     // With the sections, so the picker groups fields as everywhere else (2026-11-30).
     const org = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { portalProfileSections: true } });
-    return NextResponse.json({ fields, sections: readProfileSections(org.portalProfileSections).map((x) => ({ key: x.key, label: x.label })) });
+    return NextResponse.json({ fields, sections: readStructure(org.portalProfileSections) });
   }
   if (body.action !== "plan" && body.action !== "apply") return NextResponse.json({ error: "bad_request" }, { status: 400 });
   const rows: string[][] = Array.isArray(body.rows) ? body.rows.slice(0, 5000).map((r: unknown) => (Array.isArray(r) ? r.map((c) => String(c ?? "")) : [])) : [];

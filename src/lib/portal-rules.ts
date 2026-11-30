@@ -242,7 +242,9 @@ export function uploadContentType(bytes: Uint8Array): "application/pdf" | "image
 
 // ---- Profile page sections (2026-10-22). Built-in: basic + detailed (by the field's level); after them
 // the organization's own, e.g. "Zdravotní údaje", "Výchovné poznámky" (Organization.portalProfileSections).
-export type ProfileSection = { key: string; label: string };
+// level (2026-11-30, the one field structure): when the portal asks for the section's fields (basic = at registration,
+// detailed = later); the field's own level follows its section.
+export type ProfileSection = { key: string; label: string; level?: "basic" | "detailed" };
 export const MAX_PROFILE_SECTIONS = 12;
 const SECTION_KEY = /^s[a-z0-9]{2,24}$/;
 
@@ -252,11 +254,40 @@ export function readProfileSections(raw: unknown, newKey: () => string = () => `
   for (const item of Array.isArray(raw) ? raw : []) {
     const o = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
     const label = typeof o.label === "string" ? o.label.trim().slice(0, 80) : "";
+    // Základní / Podrobné are entries of the structure too (their name and place); not own sections.
+    if (o.key === "basic" || o.key === "detailed") continue;
     if (!label) continue;
     const key = typeof o.key === "string" && SECTION_KEY.test(o.key) && !out.some((s) => s.key === o.key) ? o.key : newKey();
-    out.push({ key, label });
+    out.push({ key, label, level: o.level === "basic" ? "basic" : "detailed" });
     if (out.length === MAX_PROFILE_SECTIONS) break;
   }
+  return out;
+}
+
+// The one field structure (2026-11-30): every section in its order -- Základní and Podrobné (named as the
+// organization wants) and the own sections, each with its level. Stored in Organization.portalProfileSections.
+export type StructureSection = { key: string; label: string; level: "basic" | "detailed"; builtin?: boolean };
+export function readStructure(raw: unknown, defaults = { basic: "Základní", detailed: "Podrobné" }): StructureSection[] {
+  const items = Array.isArray(raw) ? raw : [];
+  const own = readProfileSections(items);
+  const label = (k: "basic" | "detailed") => {
+    const o = items.find((x) => (x as { key?: unknown })?.key === k) as { label?: unknown } | undefined;
+    return typeof o?.label === "string" && o.label.trim() ? o.label.trim().slice(0, 80) : defaults[k];
+  };
+  const out: StructureSection[] = [];
+  for (const item of items) {
+    const k = (item as { key?: unknown })?.key;
+    if (k === "basic" || k === "detailed") {
+      if (!out.some((x) => x.key === k)) out.push({ key: k, label: label(k), level: k, builtin: true });
+    } else {
+      const sec = own.find((x) => x.key === k) ?? own.find((x) => !out.some((o) => o.key === x.key) && x.label === (item as { label?: string })?.label?.trim());
+      if (sec && !out.some((o) => o.key === sec.key)) out.push({ key: sec.key, label: sec.label, level: sec.level ?? "detailed" });
+    }
+  }
+  // Older settings had no Základní / Podrobné entries: they come first, then the own sections.
+  if (!out.some((x) => x.key === "detailed")) out.unshift({ key: "detailed", label: label("detailed"), level: "detailed", builtin: true });
+  if (!out.some((x) => x.key === "basic")) out.unshift({ key: "basic", label: label("basic"), level: "basic", builtin: true });
+  for (const sec of own) if (!out.some((o) => o.key === sec.key)) out.push({ key: sec.key, label: sec.label, level: sec.level ?? "detailed" });
   return out;
 }
 
