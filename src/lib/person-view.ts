@@ -15,7 +15,10 @@ export const FUNCTIONS = [
 ] as const;
 export type Fn = (typeof FUNCTIONS)[number];
 
-export type ViewConfig = { label?: string; base?: BuiltinContext; hiddenBlocks: string[]; hiddenFields: string[]; disabledFunctions: string[] };
+// layout (2026-11-30): the cards in 3 columns, in order -- each profile section is a card ("group:<id>"), each
+// block too. One source: the view settings, changed in Pohledy or by dragging cards on the page.
+export type LayoutEntry = { id: string; column: 1 | 2 | 3 };
+export type ViewConfig = { label?: string; base?: BuiltinContext; hiddenBlocks: string[]; hiddenFields: string[]; disabledFunctions: string[]; layout?: LayoutEntry[] };
 export type ViewsSetting = Record<string, Partial<ViewConfig>>;
 
 const ALL_FN: Fn[] = [...FUNCTIONS];
@@ -27,6 +30,27 @@ export const DEFAULTS: Record<BuiltinContext, ViewConfig> = {
 };
 
 const strings = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string"))] : undefined);
+
+// Where cards go when nobody placed them: the profile sections ("groups") in column 1, the rest per context.
+export const DEFAULT_COLUMNS: Record<BuiltinContext, Record<string, 1 | 2 | 3>> = {
+  org: { groups: 1, guardians: 2, allEvents: 2, personDocuments: 2, diet: 2, registration: 3, eventAnswers: 3, changes: 3, communication: 3, healthNotes: 3, incidents: 3, medsReported: 3, medPlans: 3, parentQuestions: 3 },
+  event: { groups: 1, registration: 2, eventAnswers: 2, guardians: 2, healthNotes: 3, diet: 3, allEvents: 3, communication: 3, changes: 3, personDocuments: 3, incidents: 3, medsReported: 3, medPlans: 3, parentQuestions: 3 },
+  health: { healthNotes: 1, incidents: 1, medsReported: 1, medPlans: 1, groups: 2, parentQuestions: 2, diet: 2, guardians: 3, registration: 3, eventAnswers: 3, allEvents: 3, communication: 3, changes: 3, personDocuments: 3 },
+};
+
+/** The cards of a view in their columns: the saved layout first, then any card it doesn't place (new sections,
+ *  blocks) where the defaults put it. Only the cards given (what exists / is shown) come back. */
+export function columnsOf(v: ViewConfig & { base: BuiltinContext }, cards: string[]): string[][] {
+  const cols: string[][] = [[], [], []];
+  const placed = new Set<string>();
+  for (const e of v.layout ?? []) if (cards.includes(e.id) && !placed.has(e.id)) (cols[e.column - 1].push(e.id), placed.add(e.id));
+  for (const id of cards) {
+    if (placed.has(id)) continue;
+    const c = DEFAULT_COLUMNS[v.base][id.startsWith("group:") ? "groups" : id] ?? 3;
+    cols[c - 1].push(id);
+  }
+  return cols;
+}
 
 /** A stored setting, cleaned (unknown keys and wrong types dropped). */
 export function readViews(raw: unknown): ViewsSetting {
@@ -41,6 +65,12 @@ export function readViews(raw: unknown): ViewsSetting {
       ...(strings(c.hiddenBlocks) && { hiddenBlocks: strings(c.hiddenBlocks) }),
       ...(strings(c.hiddenFields) && { hiddenFields: strings(c.hiddenFields) }),
       ...(strings(c.disabledFunctions) && { disabledFunctions: strings(c.disabledFunctions) }),
+      ...(Array.isArray(c.layout) && {
+        layout: (c.layout as unknown[]).flatMap((x) => {
+          const e = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+          return typeof e.id === "string" && (e.column === 1 || e.column === 2 || e.column === 3) ? [{ id: e.id.slice(0, 80), column: e.column as 1 | 2 | 3 }] : [];
+        }).slice(0, 100),
+      }),
     };
   }
   return out;
@@ -52,7 +82,7 @@ export function resolveView(context: ViewContext, org: ViewsSetting, event?: Vie
   const base: BuiltinContext = context in DEFAULTS ? (context as BuiltinContext) : (own.base ?? "event");
   const d = DEFAULTS[base];
   const pick = (k: "hiddenBlocks" | "hiddenFields" | "disabledFunctions") => event?.[context]?.[k] ?? org[context]?.[k] ?? d[k];
-  return { context, base, label: own.label, hiddenBlocks: pick("hiddenBlocks"), hiddenFields: pick("hiddenFields"), disabledFunctions: pick("disabledFunctions") };
+  return { context, base, label: own.label, hiddenBlocks: pick("hiddenBlocks"), hiddenFields: pick("hiddenFields"), disabledFunctions: pick("disabledFunctions"), layout: event?.[context]?.layout ?? org[context]?.layout };
 }
 
 export const showsBlock = (v: ViewConfig, b: Block) => !v.hiddenBlocks.includes(b);

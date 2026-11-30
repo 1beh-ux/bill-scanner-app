@@ -29,6 +29,14 @@ export function groupFields(fields: GField[], sections: { key: string; label: st
   ];
 }
 
+/** The section cards a person shows (the same rules as ProfileGroups): ids "group:<id>" with their titles. */
+export function shownGroupCards(fields: GField[], sections: { key: string; label: string }[], o: { used: Set<string> | null; needs: Record<string, string[]>; hideUnused: boolean; hiddenFields: string[]; hiddenGroups: string[] }, t: T): { id: string; title: string }[] {
+  const visible = (f: GField) => !o.hiddenFields.includes(f.key) && (!o.hideUnused || !o.used || o.used.has(f.key) || f.builtin || (o.needs[f.key]?.length ?? 0) > 0);
+  return groupFields(fields.filter(visible), sections, t)
+    .filter((g) => g.items.length && !o.hiddenGroups.includes(`group:${g.id}`))
+    .map((g) => ({ id: `group:${g.id}`, title: g.title }));
+}
+
 export default function ProfileGroups(props: {
   fields: GField[];
   sections: { key: string; label: string }[];
@@ -45,6 +53,8 @@ export default function ProfileGroups(props: {
   reorder?: { onSaveOrder: (order: { key: string; section: string | null; level: "basic" | "detailed" }[], sectionOrder: string[]) => Promise<boolean> };
   // All fields in one box with this title (e.g. "Jen pro tuto akci"), instead of the sections.
   singleTitle?: string;
+  // Just this section ("basic", "s:<key>"...): each section is its own card on the page (2026-11-30).
+  only?: string;
   t: T;
 }) {
   const { fields, sections, values, calculated, used, needs, t } = props;
@@ -58,7 +68,7 @@ export default function ProfileGroups(props: {
   const list = order ?? fields;
   const secs = secOrder ?? sections;
   const visible = (f: GField) => !props.hiddenFields.includes(f.key) && (!props.hideUnused || !used || used.has(f.key) || f.builtin || (needs[f.key]?.length ?? 0) > 0);
-  const groups = (props.singleTitle ? [{ id: "single", title: props.singleTitle, items: list.filter(visible) }] : groupFields(list.filter((f) => order || visible(f)), secs, t)).filter((g) => (order ? g.id !== "internal" || g.items.length : g.items.length) && !props.hiddenGroups.includes(`group:${g.id}`));
+  const groups = (props.singleTitle ? [{ id: "single", title: props.singleTitle, items: list.filter(visible) }] : groupFields(list.filter((f) => order || visible(f)), secs, t)).filter((g) => (order ? g.id !== "internal" || g.items.length : g.items.length) && !props.hiddenGroups.includes(`group:${g.id}`) && (!props.only || g.id === props.only));
 
   async function save() {
     setSaving(true);

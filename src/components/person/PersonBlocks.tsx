@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { allows, showsBlock, type ViewConfig } from "@/lib/person-view";
+import { allows, type ViewConfig } from "@/lib/person-view";
 import PendingChanges, { type PendingChange } from "@/components/children/PendingChanges";
 import PersonDocuments from "@/components/children/PersonDocuments";
 import AdultFoodCard from "@/components/adults/AdultFoodCard";
@@ -34,7 +34,8 @@ const btn = "rounded-lg border border-mist px-3 py-1.5 text-[13px] text-ink hove
 const sectionTitle = "mb-2 text-[13px] font-semibold uppercase tracking-wide text-ink-secondary";
 const date = (d: string | null) => (d ? new Date(d).toLocaleDateString("cs-CZ", { timeZone: "UTC" }) : "—");
 
-export default function PersonBlocks({ childId, view, guardians: showGuardians = true, onChanged }: { childId: string; view: ViewConfig; guardians?: boolean; onChanged?: () => void }) {
+// The cards come back one by one (children(cards)) so the page places each in its columns (2026-11-30).
+export default function PersonBlocks({ childId, view, guardians: showGuardians = true, onChanged, children }: { childId: string; view: ViewConfig; guardians?: boolean; onChanged?: () => void; children: (cards: Record<string, React.ReactNode>) => React.ReactNode }) {
   const { t } = useTranslations();
   const router = useRouter();
   const confirm = useConfirm();
@@ -56,7 +57,7 @@ export default function PersonBlocks({ childId, view, guardians: showGuardians =
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [childId]);
-  if (!data) return null;
+  if (!data) return <>{children({})}</>;
   const reload = () => (load(), onChanged?.());
   async function saveGuardians() {
     setSaving(true);
@@ -67,11 +68,14 @@ export default function PersonBlocks({ childId, view, guardians: showGuardians =
   }
   const canGuardians = allows(view, "editGuardians");
 
-  return (
-    <>
-      {message && <p className="text-[13px] text-ink">{message}</p>}
-      {showsBlock(view, "changes") && <PendingChanges changes={data.pendingChanges} onDecided={reload} />}
-      {showGuardians && showsBlock(view, "guardians") && (
+  const cards: Record<string, React.ReactNode> = {
+    changes: (
+      <>
+        {message && <p className="mb-2 text-[13px] text-ink">{message}</p>}
+        <PendingChanges changes={data.pendingChanges} onDecided={reload} />
+      </>
+    ),
+    ...(showGuardians && { guardians: (
         <section className="flex flex-col gap-2">
           <h2 className={sectionTitle}>{t(data.isAdult ? "person.ownContactTitle" : "participantDetail.guardiansTitle")}</h2>
           {guardians.map((g, i) => {
@@ -138,10 +142,10 @@ export default function PersonBlocks({ childId, view, guardians: showGuardians =
             </>
           )}
         </section>
-      )}
-      {showsBlock(view, "personDocuments") && <PersonDocuments childId={childId} />}
-      {showsBlock(view, "diet") && data.isAdult && <AdultFoodCard key={data.id} childId={childId} initial={{ allergens: data.allergens ?? [], dietFlags: data.dietFlags ?? [], dietNote: data.dietNote }} />}
-      {showsBlock(view, "allEvents") && (
+      ) }),
+    personDocuments: <PersonDocuments childId={childId} />,
+    personDiet: data.isAdult ? <AdultFoodCard key={data.id} childId={childId} initial={{ allergens: data.allergens ?? [], dietFlags: data.dietFlags ?? [], dietNote: data.dietNote }} /> : null,
+    allEvents: (
         <section>
           <h2 className={sectionTitle}>{t("children.colEvents")}</h2>
           {data.participants.length === 0 && <p className="text-[13px] text-ink-secondary">{t("person.noEvents")}</p>}
@@ -166,8 +170,8 @@ export default function PersonBlocks({ childId, view, guardians: showGuardians =
             ))}
           </ul>
         </section>
-      )}
-      {showsBlock(view, "communication") && (
+      ),
+    communication: (
         <section>
           <h2 className={sectionTitle}>{t("person.communication")}</h2>
           {data.emailLogs.length === 0 && <p className="text-[13px] text-ink-secondary">{t("person.noEmails")}</p>}
@@ -180,8 +184,8 @@ export default function PersonBlocks({ childId, view, guardians: showGuardians =
             ))}
           </ul>
         </section>
-      )}
-      {allows(view, "deletePerson") && (
+      ),
+    ...(allows(view, "deletePerson") && { delete: (
         <section className="mt-4 rounded-lg border border-red-300 p-3">
           <h2 className="text-[14px] font-semibold text-red-700">{t("personDelete.title")}</h2>
           <p className="mb-2 text-[12.5px] text-ink-secondary">{t("personDelete.hint")}</p>
@@ -238,7 +242,7 @@ export default function PersonBlocks({ childId, view, guardians: showGuardians =
             </button>
           )}
         </section>
-      )}
-    </>
-  );
+      ) }),
+  };
+  return <>{children(cards)}</>;
 }

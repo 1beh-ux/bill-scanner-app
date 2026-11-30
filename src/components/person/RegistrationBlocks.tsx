@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "@/lib/i18n";
-import { allows, showsBlock, type ViewConfig } from "@/lib/person-view";
+import { allows, type ViewConfig } from "@/lib/person-view";
 import RegistrationDocuments from "@/components/person/RegistrationDocuments";
 import HealthIncidents from "@/components/person/HealthIncidents";
 import ProfileGroups, { type GField } from "@/components/person/ProfileGroups";
@@ -30,7 +30,10 @@ type LayoutField = { key: string; label: string; fieldType: string; options: unk
 const box = "rounded-lg border border-mist bg-paper p-3";
 const h2 = "mb-2 text-[12.5px] font-semibold uppercase tracking-wide text-ink-secondary";
 
-export default function RegistrationBlocks({ eventId, participantId, eventName, view, isAdmin, part, templateKeys }: { eventId: string; participantId: string; eventName?: string; view: ViewConfig; isAdmin: boolean; part: "main" | "side"; templateKeys: Set<string> }) {
+// The cards come back one by one (children(cards)), so the page can place each in any of its 3 columns
+// (2026-11-30); the data is loaded once.
+export type Cards = Record<string, React.ReactNode>;
+export default function RegistrationBlocks({ eventId, participantId, eventName, view, isAdmin, templateKeys, children }: { eventId: string; participantId: string; eventName?: string; view: ViewConfig; isAdmin: boolean; templateKeys: Set<string>; children: (cards: Cards) => React.ReactNode }) {
   const { t } = useTranslations();
   const [core, setCore] = useState<Core | null>(null);
   const [fields, setFields] = useState<LayoutField[]>([]);
@@ -50,7 +53,7 @@ export default function RegistrationBlocks({ eventId, participantId, eventName, 
     if (!modules.health) return;
     fetch(`/api/participants/${participantId}`).then((r) => (r.ok ? r.json() : null)).then((d) => d && setHealth(d)).catch(() => {});
   }, [modules.health, participantId]);
-  if (!core) return null;
+  if (!core) return <>{children({})}</>;
 
   const participants = !!modules.participants || isAdmin;
   const healthOk = !!modules.health;
@@ -72,11 +75,11 @@ export default function RegistrationBlocks({ eventId, participantId, eventName, 
     </section>
   );
 
-  if (part === "side") {
-    return (
+  const cards: Cards = {
+    registration: (
       <>
-        {message && <p className="text-[13px] text-red-600">{message}</p>}
-        {showsBlock(view, "registration") && (
+        {message && <p className="mb-2 text-[13px] text-red-600">{message}</p>}
+
           <section className="rounded-lg border-2 border-ember bg-paper p-3">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-[15px] font-semibold text-ink">{eventName ?? t("person.registration")}</h2>
@@ -115,77 +118,76 @@ export default function RegistrationBlocks({ eventId, participantId, eventName, 
             {/* The documents always show; changing them is the "documents" function. */}
             {allows(view, "documents") && participants ? <RegistrationDocuments eventId={eventId} participantId={participantId} onError={setMessage} /> : <ReadOnlyDocs participantId={participantId} />}
           </section>
-        )}
       </>
-    );
-  }
-
-  return (
-    <>
-      {showsBlock(view, "healthNotes") &&
-        (healthOk ? (
-          <section className={box}>
-            <h2 className={h2}>{t("participantDetail.notesTitle")}</h2>
-            <HealthNotesBox notes={notes} className="text-[14px] text-ink" />
-          </section>
-        ) : (
-          needs(t("participantDetail.notesTitle"), "health")
-        ))}
-      {showsBlock(view, "diet") && healthOk && (
-        <section className={box}>
-          <h2 className={h2}>{t("person.diet")}</h2>
-          <AllergenList codes={health?.dietState?.allergens ?? []} empty={t("person.noAllergens")} />
-        </section>
-      )}
-      {showsBlock(view, "incidents") &&
-        (healthOk ? (
-          <section className={box}>
-            <HealthIncidents eventId={eventId} participantId={participantId} />
-          </section>
-        ) : (
-          needs(t("incidentsPage.title"), "health")
-        ))}
-      {showsBlock(view, "medsReported") && healthOk && medsNotes && (
-        <section className={box + " flex flex-wrap items-center justify-between gap-2 text-[14px]"}>
-          <p>
-            <strong>{t("medPlansSection.reportedLabel")}:</strong> {medsNotes}
-          </p>
-          {allows(view, "medPlans") && (
-            <button type="button" onClick={() => setPlanPrefill({ text: medsNotes, nonce: Date.now() })} className="text-[13px] text-ember hover:underline">
-              {t("medPlansSection.convertToPlanButton")}
-            </button>
-          )}
-        </section>
-      )}
-      {showsBlock(view, "medPlans") && healthOk && (
-        <section className={box}>
-          <MedPlansEditor eventId={eventId} participantId={participantId} prefillNotes={planPrefill} />
-        </section>
-      )}
-      {showsBlock(view, "parentQuestions") && healthOk && (
-        <section className={box}>
-          <ParentQuestions eventId={eventId} participantId={participantId} />
-        </section>
-      )}
-      {showsBlock(view, "eventAnswers") && eventOnly.length > 0 && (
-        <ProfileGroups
-          fields={eventOnly}
-          sections={[]}
-          values={core.customFieldValues}
-          calculated={core.calculated}
-          used={null}
-          needs={Object.fromEntries((core.missing ?? []).map((k) => [k, [eventName ?? t("person.thisEvent")]]))}
-          hideUnused={false}
-          hiddenFields={view.hiddenFields}
-          hiddenGroups={[]}
-          canEdit={(k) => allows(view, "editProfile") && (participants || (healthOk && healthField(k)))}
-          onSave={saveAnswers}
-          singleTitle={eventName ? t("person.eventOnlyTitleFor", { event: eventName }) : t("person.eventOnlyTitle")}
-          t={t}
-        />
-      )}
-    </>
-  );
+    ),
+    healthNotes: healthOk ? (
+      <section className={box}>
+        <h2 className={h2}>{t("participantDetail.notesTitle")}</h2>
+        <HealthNotesBox notes={notes} className="text-[14px] text-ink" />
+      </section>
+    ) : (
+      needs(t("participantDetail.notesTitle"), "health")
+    ),
+    regDiet: healthOk ? (
+      <section className={box}>
+        <h2 className={h2}>{t("person.diet")}</h2>
+        <AllergenList codes={health?.dietState?.allergens ?? []} empty={t("person.noAllergens")} />
+      </section>
+    ) : null,
+    incidents: healthOk ? (
+      <section className={box}>
+        <HealthIncidents eventId={eventId} participantId={participantId} />
+      </section>
+    ) : (
+      needs(t("incidentsPage.title"), "health")
+    ),
+    medsReported: healthOk ? (
+      <section className={box + " flex flex-wrap items-center justify-between gap-2 text-[14px]"}>
+        <p>
+          <strong>{t("medPlansSection.reportedLabel")}:</strong> {medsNotes || "—"}
+        </p>
+        {medsNotes && allows(view, "medPlans") && (
+          <button type="button" onClick={() => setPlanPrefill({ text: medsNotes, nonce: Date.now() })} className="text-[13px] text-ember hover:underline">
+            {t("medPlansSection.convertToPlanButton")}
+          </button>
+        )}
+      </section>
+    ) : (
+      needs(t("medPlansSection.reportedLabel"), "health")
+    ),
+    medPlans: healthOk ? (
+      <section className={box}>
+        <MedPlansEditor eventId={eventId} participantId={participantId} prefillNotes={planPrefill} />
+      </section>
+    ) : (
+      needs(t("medPlansSection.title"), "health")
+    ),
+    parentQuestions: healthOk ? (
+      <section className={box}>
+        <ParentQuestions eventId={eventId} participantId={participantId} />
+      </section>
+    ) : (
+      needs(t("participantDetail.parentQuestions"), "health")
+    ),
+    eventAnswers: eventOnly.length ? (
+      <ProfileGroups
+        fields={eventOnly}
+        sections={[]}
+        values={core.customFieldValues}
+        calculated={core.calculated}
+        used={null}
+        needs={Object.fromEntries((core.missing ?? []).map((k) => [k, [eventName ?? t("person.thisEvent")]]))}
+        hideUnused={false}
+        hiddenFields={view.hiddenFields}
+        hiddenGroups={[]}
+        canEdit={(k) => allows(view, "editProfile") && (participants || (healthOk && healthField(k)))}
+        onSave={saveAnswers}
+        singleTitle={eventName ? t("person.eventOnlyTitleFor", { event: eventName }) : t("person.eventOnlyTitle")}
+        t={t}
+      />
+    ) : null,
+  };
+  return <>{children(cards)}</>;
 }
 
 // The registration's documents without the actions (the "documents" function off): name and state.

@@ -7,12 +7,13 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { composeHref } from "@/lib/compose-handoff";
-import { allows, contextList, resolveView, showsBlock, type ViewContext, type ViewsSetting } from "@/lib/person-view";
-import ProfileGroups, { type GField } from "@/components/person/ProfileGroups";
+import { allows, contextList, resolveView, showsBlock, type LayoutEntry, type ViewContext, type ViewsSetting } from "@/lib/person-view";
+import ProfileGroups, { shownGroupCards, type GField } from "@/components/person/ProfileGroups";
+import PersonLayout from "@/components/person/PersonLayout";
+import FieldOrderPanel from "@/components/person/FieldOrderPanel";
+import { PersonBlocksOrNone, cardTitles, pick, saveViewLayout } from "@/components/person/layout-helpers";
 import ParticipantGuardians, { type EditGuardian } from "@/components/person/ParticipantGuardians";
 import RegistrationBlocks from "@/components/person/RegistrationBlocks";
-import PersonBlocks from "@/components/person/PersonBlocks";
-import { saveFieldOrder } from "@/components/person/save-field-order";
 import { portalComposeHref } from "@/components/children/portal-link";
 import SendSummaryModal from "@/components/health/SendSummaryModal";
 import StatusUpdateButton from "@/components/mail/StatusUpdateButton";
@@ -64,6 +65,7 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
   const [message, setMessage] = useState<string | null>(null);
   const [adjacent, setAdjacent] = useState<{ prev: string | null; next: string | null }>({ prev: null, next: null });
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const [ordering, setOrdering] = useState(false);
 
   const loadMeta = () => fetch(`/api/person-view?eventId=${eventId}`).then((r) => (r.ok ? r.json() : null)).then((d) => d && setMeta(d)).catch(() => {});
   const loadCore = () =>
@@ -149,6 +151,14 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
     await loadCore();
     return true;
   }
+  // The page's layout → the view settings (the event's version when the event has one, else the organization's).
+  async function saveLayout(layout: LayoutEntry[]) {
+    const scope = meta!.eventViews[ctxId] ? "event" : "org";
+    const views = scope === "event" ? meta!.eventViews : meta!.orgViews;
+    const ok = await saveViewLayout(scope, eventId, views, ctxId, layout);
+    await loadMeta();
+    return ok;
+  }
   async function removeRegistration() {
     if (!(await confirm({ message: t("participantDetail.confirmDeleteParticipant", { name: core!.name }), danger: true }))) return;
     const res = await fetch(`/api/participants/${participantId}/core`, { method: "DELETE" });
@@ -159,7 +169,7 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
   const age = core.dateOfBirth ? calculateAge(core.dateOfBirth) : null;
 
   return (
-    <div className="mx-auto max-w-6xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <div className="flex items-center justify-between gap-2">
         <Link href={listHref} className="text-[13px] text-ink-secondary hover:text-ink">
           ← {t(context === "health" ? "healthPage.title" : "participantsPage.centralTitle")}
@@ -212,6 +222,11 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
             </Link>
           )}
           {modules.mail && view.base === "event" && <StatusUpdateButton eventId={eventId} participantId={participantId} className={btn} />}
+          {isAdmin && allows(view, "reorder") && (
+            <button type="button" onClick={() => setOrdering(true)} className={btn}>
+              ⇅ {t("person.reorder")}
+            </button>
+          )}
           {healthAccess && allows(view, "incidents") && (
             <button type="button" onClick={() => router.push(`/events/${eventId}/health/participants/${participantId}/incident`)} className={btnPrimary}>
               + {t("incidentsPage.addButton")}
@@ -251,45 +266,57 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
       )}
       {message && <p className="mb-3 text-[13px] text-red-600">{message}</p>}
 
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
-          <RegistrationBlocks eventId={eventId} participantId={participantId} view={view} isAdmin={isAdmin} part="main" templateKeys={templateKeys} />
-          {showsBlock(view, "groups") && (
-            <ProfileGroups
-              fields={profileFields}
-              sections={meta.sections}
-              values={values}
-              calculated={core.calculated}
-              used={used}
-              needs={needs}
-              hideUnused={!showsBlock(view, "unused")}
-              hiddenFields={view.hiddenFields}
-              hiddenGroups={view.hiddenBlocks.filter((b) => b.startsWith("group:"))}
-              canEdit={(k) => (BUILTINS.includes(k) ? allows(view, "editProfile") && (participantsAccess || isAdmin) : canEdit(k))}
-              onSave={saveValues}
-              reorder={isAdmin && allows(view, "reorder") ? { onSaveOrder: async (o, so) => { const ok = await saveFieldOrder(o, so, meta.templates, meta.sections); await loadMeta(); return ok; } } : undefined}
-              t={t}
-            />
-          )}
-        </div>
-
-        <aside className="flex min-w-0 flex-[1_1_340px] flex-col gap-4">
-          <RegistrationBlocks eventId={eventId} participantId={participantId} view={view} isAdmin={isAdmin} part="side" templateKeys={templateKeys} />
-          {showsBlock(view, "guardians") && (
-            <section className={box}>
-              <h2 className={h2}>{t(core.isAdult ? "person.ownContactTitle" : "participantDetail.guardiansTitle")}</h2>
-              <ParticipantGuardians participantId={participantId} isAdult={core.isAdult} initial={guardians} editable={allows(view, "editGuardians") && (participantsAccess || healthAccess)} />
-            </section>
-          )}
-          {/* The person's own parts (Lidé): changes, permanent documents, all events, communication -- admins. */}
-          {core.childId && isAdmin && <PersonBlocks childId={core.childId} view={view} guardians={false} />}
-          {participantsAccess && allows(view, "deleteRegistration") && (
-            <button type="button" onClick={removeRegistration} className="self-start text-[13px] text-red-600 hover:underline">
-              {t("person.deleteRegistration")}
-            </button>
-          )}
-        </aside>
-      </div>
+      {ordering && <FieldOrderPanel fields={profileFields} sections={meta.sections} onDone={async (ok) => (setOrdering(false), ok && (await loadMeta()))} />}
+      <RegistrationBlocks eventId={eventId} participantId={participantId} view={view} isAdmin={isAdmin} templateKeys={templateKeys}>
+        {(reg) => (
+          <PersonBlocksOrNone childId={core.childId && isAdmin ? core.childId : null} view={view}>
+            {(per) => {
+              const groupOpts = { used, needs, hideUnused: !showsBlock(view, "unused"), hiddenFields: view.hiddenFields, hiddenGroups: view.hiddenBlocks.filter((b) => b.startsWith("group:")) };
+              const groups = showsBlock(view, "groups") ? shownGroupCards(profileFields, meta.sections, groupOpts, t) : [];
+              const cards: Record<string, React.ReactNode> = {
+                ...Object.fromEntries(
+                  groups.map((g) => [
+                    g.id,
+                    <ProfileGroups
+                      key={g.id}
+                      only={g.id.slice(6)}
+                      fields={profileFields}
+                      sections={meta.sections}
+                      values={values}
+                      calculated={core.calculated}
+                      {...groupOpts}
+                      canEdit={(k) => (BUILTINS.includes(k) ? allows(view, "editProfile") && (participantsAccess || isAdmin) : canEdit(k))}
+                      onSave={saveValues}
+                      t={t}
+                    />,
+                  ])
+                ),
+                guardians: (
+                  <section className={box}>
+                    <h2 className={h2}>{t(core.isAdult ? "person.ownContactTitle" : "participantDetail.guardiansTitle")}</h2>
+                    <ParticipantGuardians participantId={participantId} isAdult={core.isAdult} initial={guardians} editable={allows(view, "editGuardians") && (participantsAccess || healthAccess)} />
+                  </section>
+                ),
+                ...pick(reg, ["registration", "eventAnswers", "healthNotes", "incidents", "medsReported", "medPlans", "parentQuestions"]),
+                ...pick(per, ["changes", "personDocuments", "allEvents", "communication", "delete"]),
+                diet: reg.regDiet || per.personDiet ? (
+                  <div className="flex flex-col gap-3">
+                    {reg.regDiet}
+                    {per.personDiet}
+                  </div>
+                ) : null,
+              };
+              const shown = Object.fromEntries(Object.entries(cards).filter(([k, v]) => v != null && (k.startsWith("group:") || k === "delete" || showsBlock(view, k as never))));
+              return <PersonLayout view={view} cards={shown} titles={{ ...Object.fromEntries(groups.map((g) => [g.id, g.title])), ...cardTitles(t) }} canEdit={isAdmin} onSave={saveLayout} />;
+            }}
+          </PersonBlocksOrNone>
+        )}
+      </RegistrationBlocks>
+      {participantsAccess && allows(view, "deleteRegistration") && (
+        <button type="button" onClick={removeRegistration} className="mt-4 self-start text-[13px] text-red-600 hover:underline">
+          {t("person.deleteRegistration")}
+        </button>
+      )}
 
       {summaryOpen && <SendSummaryModal participantId={participantId} onClose={() => setSummaryOpen(false)} onSent={() => {}} />}
     </div>

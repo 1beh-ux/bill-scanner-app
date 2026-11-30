@@ -1,10 +1,10 @@
 "use client";
-import ProfileGroups, { type GField } from "@/components/person/ProfileGroups";
+import ProfileGroups, { shownGroupCards, type GField } from "@/components/person/ProfileGroups";
+import PersonLayout from "@/components/person/PersonLayout";
+import FieldOrderPanel from "@/components/person/FieldOrderPanel";
+import { PersonBlocksOrNone, RegistrationOrNone, cardTitles, pick, saveViewLayout } from "@/components/person/layout-helpers";
 import type { PendingChange } from "@/components/children/PendingChanges";
-import { allows, contextList, resolveView, showsBlock, type ViewContext, type ViewsSetting } from "@/lib/person-view";
-import RegistrationBlocks from "@/components/person/RegistrationBlocks";
-import PersonBlocks from "@/components/person/PersonBlocks";
-import { saveFieldOrder } from "@/components/person/save-field-order";
+import { allows, contextList, resolveView, showsBlock, type LayoutEntry, type ViewContext, type ViewsSetting } from "@/lib/person-view";
 import { calculateAge } from "@/lib/age";
 import type { PersonContext } from "@/lib/person-contexts";
 
@@ -71,6 +71,7 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
   const [ctxId, setCtxId] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [viewCtx, setViewCtx] = useState<ViewContext>("org");
+  const [ordering, setOrdering] = useState(false);
   // The engine's "Vše o osobě" view (organization settings, 2026-11-30).
   const [orgViews, setOrgViews] = useState<ViewsSetting>({});
   useEffect(() => {
@@ -185,12 +186,14 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
     return res.ok;
   }
   // Reordering (admin): the order + section of every field and the sections' order -- the organization's settings.
-  async function saveOrder(order: { key: string; section: string | null; level: "basic" | "detailed" }[], sectionOrder: string[]) {
-    const ok = await saveFieldOrder(order, sectionOrder, data!.fields, data!.sections ?? []);
-    setMessage(ok ? t("childProfile.saved") : t("children.errorFailed"));
-    await load();
+  // The page's layout → the organization's view settings (one source with Pohledy na osobu).
+  async function saveLayout(layout: LayoutEntry[]) {
+    const ok = await saveViewLayout("org", null, orgViews, viewCtx, layout);
+    const d = await fetch("/api/person-view").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (d) setOrgViews(d.orgViews);
     return ok;
   }
+
 
   const memberYears = data.participants.filter((p) => p.event.kind === "membership" && p.registrationStatus === "accepted" && p.event.membershipYear).map((p) => p.event.membershipYear!);
   const age = data.dateOfBirth ? calculateAge(data.dateOfBirth) : null;
@@ -202,7 +205,7 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
   const templateKeys = new Set(data.fields.map((f) => f.key));
 
   return (
-    <div className="mx-auto max-w-6xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       {back}
       {/* Header (the design): name, a few facts, the chips, the actions. The person's settings (adult, outside the
           organization, inactive, the portal link) are under "⋯ Nastavení osoby". */}
@@ -234,6 +237,11 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
           <button onClick={copyLink} disabled={saving} className={btn}>
             {t("childProfile.copyLink")}
           </button>
+          {allows(view, "reorder") && (
+            <button type="button" onClick={() => setOrdering(true)} className={btn}>
+              ⇅ {t("person.reorder")}
+            </button>
+          )}
           <button type="button" onClick={() => setSettingsOpen((o) => !o)} aria-expanded={settingsOpen} className={btn}>
             ⋯ {t("person.settings")}
           </button>
@@ -308,32 +316,42 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
           </div>
         )}
 
-        <div className="flex flex-wrap items-start gap-6">
-          <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
-            {sel && <RegistrationBlocks key={sel.participantId} eventId={sel.eventId} participantId={sel.participantId} eventName={sel.eventName} view={view} isAdmin part="main" templateKeys={templateKeys} />}
-            {showsBlock(view, "groups") && <ProfileGroups
-              fields={profileFields}
-              sections={data.sections ?? []}
-              values={data.values}
-              calculated={data.calculated}
-              used={sel ? new Set(sel.used) : null}
-              needs={sel ? Object.fromEntries(sel.missing.map((k) => [k, [sel.eventName]])) : needs}
-              hiddenFields={view.hiddenFields}
-              hiddenGroups={view.hiddenBlocks.filter((b) => b.startsWith("group:"))}
-              hideUnused={!!sel && !showsBlock(view, "unused")}
-              canEdit={() => allows(view, "editProfile")}
-              onSave={saveValues}
-              reorder={sel || !allows(view, "reorder") ? undefined : { onSaveOrder: saveOrder }}
-              t={t}
-            />}
-          </div>
-
-          <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-6">
-            {sel && <RegistrationBlocks key={sel.participantId} eventId={sel.eventId} participantId={sel.participantId} eventName={sel.eventName} view={view} isAdmin part="side" templateKeys={templateKeys} />}
-            {!sel && showsBlock(view, "registration") && view.base !== "org" && <p className="rounded-lg border border-mist px-3 py-2 text-[13px] text-ink-secondary">{t("person.pickEventHint")}</p>}
-            <PersonBlocks childId={id} view={view} onChanged={load} />
-          </div>
-        </div>
+        {ordering && <FieldOrderPanel fields={profileFields} sections={data.sections ?? []} onDone={async (ok) => (setOrdering(false), ok && (await load()))} />}
+        {!sel && view.base !== "org" && <p className="rounded-lg border border-mist px-3 py-2 text-[13px] text-ink-secondary">{t("person.pickEventHint")}</p>}
+        <RegistrationOrNone sel={sel} view={view} templateKeys={templateKeys}>
+          {(reg) => (
+            <PersonBlocksOrNone childId={id} view={view} onChanged={load}>
+              {(per) => {
+                const groupOpts = {
+                  used: sel ? new Set(sel.used) : null,
+                  needs: sel ? Object.fromEntries(sel.missing.map((k) => [k, [sel.eventName]])) : needs,
+                  hideUnused: !!sel && !showsBlock(view, "unused"),
+                  hiddenFields: view.hiddenFields,
+                  hiddenGroups: view.hiddenBlocks.filter((b) => b.startsWith("group:")),
+                };
+                const groups = showsBlock(view, "groups") ? shownGroupCards(profileFields, data.sections ?? [], groupOpts, t) : [];
+                const cards: Record<string, React.ReactNode> = {
+                  ...Object.fromEntries(
+                    groups.map((g) => [
+                      g.id,
+                      <ProfileGroups key={g.id} only={g.id.slice(6)} fields={profileFields} sections={data.sections ?? []} values={data.values} calculated={data.calculated} {...groupOpts} canEdit={() => allows(view, "editProfile")} onSave={saveValues} t={t} />,
+                    ])
+                  ),
+                  ...pick(reg, ["registration", "eventAnswers", "healthNotes", "incidents", "medsReported", "medPlans", "parentQuestions"]),
+                  ...pick(per, ["changes", "guardians", "personDocuments", "allEvents", "communication", "delete"]),
+                  diet: reg.regDiet || per.personDiet ? (
+                    <div className="flex flex-col gap-3">
+                      {reg.regDiet}
+                      {per.personDiet}
+                    </div>
+                  ) : null,
+                };
+                const shown = Object.fromEntries(Object.entries(cards).filter(([k, v]) => v != null && (k.startsWith("group:") || k === "delete" || showsBlock(view, k as never))));
+                return <PersonLayout view={view} cards={shown} titles={{ ...Object.fromEntries(groups.map((g) => [g.id, g.title])), ...cardTitles(t) }} canEdit onSave={saveLayout} />;
+              }}
+            </PersonBlocksOrNone>
+          )}
+        </RegistrationOrNone>
       </div>
     </div>
   );
