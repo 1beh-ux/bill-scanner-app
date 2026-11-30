@@ -1,5 +1,6 @@
 "use client";
 
+import ViewSettings from "@/components/person/ViewSettings";
 import ProfileImport from "@/components/fields/ProfileImport";
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -24,7 +25,8 @@ import type { FmDocTemplate, FmOverview } from "./types";
 // Round 2: "Kde se používá" is the list view itself (an editable table); ?tab=usage opens it.
 // Rethink (2026-11-24): Formulář (the form as the applicant sees it) · Portál (what parents see) · Údaje (the data
 // table, map on demand) · Nástroje (import, review queue, documents, clean-up). Older ?tab= links still land right.
-const TABS = ["form", "portal", "data", "tools"] as const;
+// "views" (2026-11-30): Pohledy na osobu -- what the one person page shows / allows per context.
+const TABS = ["form", "portal", "data", "views", "tools"] as const;
 type Tab = (typeof TABS)[number];
 // "profiles" (2026-11-29): Import údajů do profilů -- organization fields on people, no event.
 const TOOLS = ["import", "profiles", "review", "documents", "cleanup"] as const;
@@ -232,6 +234,7 @@ export default function FieldsManager() {
       {tab === "tools" && tool === "review" && data.eventId && <ReviewQueue key={data.eventId} eventId={data.eventId} onChanged={refresh} />}
       {tab === "tools" && tool === "import" && data.eventId && <ImportWizard key={data.eventId} eventId={data.eventId} />}
       {tab === "tools" && tool === "profiles" && <ProfileImport />}
+      {tab === "views" && <ViewSettings eventId={data.eventId ?? null} />}
     </div>
   );
 }

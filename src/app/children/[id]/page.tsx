@@ -1,6 +1,7 @@
 "use client";
 import type { PersonDeletePreview } from "@/lib/person-delete";
 import ProfileGroups, { type GField } from "@/components/person/ProfileGroups";
+import { allows, resolveView, type ViewsSetting } from "@/lib/person-view";
 import { calculateAge } from "@/lib/age";
 import type { PersonContext } from "@/lib/person-contexts";
 import AdultFoodCard from "@/components/adults/AdultFoodCard";
@@ -75,6 +76,11 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
   // Osoba page (2026-11-29): the picked event context ("" = everything) and the section being edited.
   const [ctxId, setCtxId] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The engine's "Vše o osobě" view (organization settings, 2026-11-30).
+  const [orgViews, setOrgViews] = useState<ViewsSetting>({});
+  useEffect(() => {
+    fetch("/api/person-view").then((r) => (r.ok ? r.json() : null)).then((d) => d && setOrgViews(d.orgViews)).catch(() => {});
+  }, []);
   // Opened from an event's participant detail: that event as the context.
   useEffect(() => {
     const akce = new URLSearchParams(window.location.search).get("akce");
@@ -213,6 +219,7 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
   const memberYears = data.participants.filter((p) => p.event.kind === "membership" && p.registrationStatus === "accepted" && p.event.membershipYear).map((p) => p.event.membershipYear!);
   const age = data.dateOfBirth ? calculateAge(data.dateOfBirth) : null;
   const previewHref = `/children/nahled/${data.family ? `f_${data.family.id}` : id}`;
+  const orgView = resolveView("org", orgViews);
 
   return (
     <div className="mx-auto max-w-6xl p-4 md:p-8">
@@ -323,11 +330,11 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
               used={ctx ? new Set(ctx.used) : null}
               needs={ctx ? Object.fromEntries(ctx.missing.map((k) => [k, [ctx.eventName]])) : needs}
               hideUnused={false}
-              hiddenFields={[]}
-              hiddenGroups={[]}
-              canEdit={() => true}
+              hiddenFields={orgView.hiddenFields}
+              hiddenGroups={orgView.hiddenBlocks.filter((b) => b.startsWith("group:"))}
+              canEdit={() => allows(orgView, "editProfile")}
               onSave={saveValues}
-              reorder={ctx ? undefined : { onSaveOrder: saveOrder }}
+              reorder={ctx || !allows(orgView, "reorder") ? undefined : { onSaveOrder: saveOrder }}
               t={t}
             />
           </div>
