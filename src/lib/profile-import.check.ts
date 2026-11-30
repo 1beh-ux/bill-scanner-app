@@ -25,4 +25,11 @@ assert.equal(plan.rows[2].status, "ambiguous"); // two Eva Malá, no date
 assert.equal(plan.rows[3].status, "unmatched");
 assert.deepEqual(plan.cleared, [{ personId: "e", name: "Old Member", keys: ["rada"] }]); // c/d have no value
 assert.equal(planProfileImport(rows, { first: 0, last: 1, dob: 2, fields: { rada: 3 } }, fields, people, false).cleared.length, 0);
+// A plain list of names + a value set by hand; the ambiguous Eva resolved by a pick.
+const list = [["Jana Nováková"], ["Eva Malá"]];
+const p2 = planProfileImport(list, { name: 0, fields: {}, manual: { rada: "Ano" }, picks: { 3: "d" } }, fields, people, false);
+assert.deepEqual(p2.rows[0].changes, [{ key: "rada", from: "", to: "true" }]);
+assert.equal(p2.rows[1].status, "matched");
+assert.equal(p2.rows[1].personId, "d");
+assert.equal(planProfileImport(list, { name: 0, fields: {}, manual: { rada: "Ano" } }, fields, people, false).rows[1].candidates?.length, 2);
 console.log("profile import ok");

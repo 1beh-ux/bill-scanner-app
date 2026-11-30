@@ -24,6 +24,9 @@ export async function POST(req: NextRequest) {
   const map: ImportMap = {
     name: idx(m.name), first: idx(m.first), last: idx(m.last), dob: idx(m.dob),
     fields: Object.fromEntries(Object.entries((m.fields ?? {}) as Record<string, unknown>).filter(([k, v]) => typeof v === "number" && fields.some((f) => f.key === k)).map(([k, v]) => [k, v as number])),
+    // A value set by hand for every matched person, and the person picked for an ambiguous name (2026-11-30).
+    manual: Object.fromEntries(Object.entries((m.manual ?? {}) as Record<string, unknown>).filter(([k, v]) => typeof v === "string" && fields.some((f) => f.key === k)).map(([k, v]) => [k, (v as string).slice(0, 500)])),
+    picks: Object.fromEntries(Object.entries((m.picks ?? {}) as Record<string, unknown>).filter(([r, v]) => /^\d+$/.test(r) && typeof v === "string").map(([r, v]) => [Number(r), v as string])),
   };
   if (map.name === undefined && map.first === undefined && map.last === undefined) return NextResponse.json({ error: "no_name_column" }, { status: 400 });
   const children = await prisma.child.findMany({ where: { organizationId }, select: { id: true, name: true, dateOfBirth: true, firstName: true, lastName: true, fieldValues: true } });

@@ -10,8 +10,11 @@ import { parseLooseDate } from "@/lib/field-calc";
 
 export type ImportPerson = { id: string; name: string; dateOfBirth: Date | null; values: Record<string, string> };
 export type ImportField = { key: string; label: string; fieldType: string; options?: unknown };
-export type ImportMap = { name?: number; first?: number; last?: number; dob?: number; fields: Record<string, number> };
-export type PlanRow = { row: number; name: string; status: "matched" | "unmatched" | "ambiguous"; personId?: string; personName?: string; changes: { key: string; from: string; to: string }[] };
+// fields: column → field; manual (2026-11-30): field → one value for every matched person (a plain list of names
+// is enough: "these 17 are Člen rady PS 2027 = Ano"); picks: row → the person chosen for an ambiguous name.
+export type ImportMap = { name?: number; first?: number; last?: number; dob?: number; fields: Record<string, number>; manual?: Record<string, string>; picks?: Record<number, string> };
+export type Candidate = { id: string; name: string; dateOfBirth: string | null };
+export type PlanRow = { row: number; name: string; status: "matched" | "unmatched" | "ambiguous"; personId?: string; personName?: string; candidates?: Candidate[]; picked?: boolean; changes: { key: string; from: string; to: string }[] };
 export type ImportPlan = { rows: PlanRow[]; cleared: { personId: string; name: string; keys: string[] }[]; counts: { matched: number; changed: number; unmatched: number; ambiguous: number; cleared: number } };
 
 /** A table value as the field stores it: Ano/Ne → "true"/"false" for yes-no fields, a date as YYYY-MM-DD. */
@@ -38,6 +41,9 @@ export function planProfileImport(rows: string[][], map: ImportMap, fields: Impo
   const cell = (r: string[], i?: number) => (i === undefined || i < 0 ? "" : (r[i] ?? "").trim());
   const fieldOf = new Map(fields.map((f) => [f.key, f]));
   const mapped = Object.entries(map.fields).filter(([k]) => fieldOf.has(k));
+  const manual = Object.entries(map.manual ?? {}).filter(([k, v]) => fieldOf.has(k) && typeof v === "string" && v.trim() !== "");
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const asCandidate = (p: ImportPerson): Candidate => ({ id: p.id, name: p.name, dateOfBirth: p.dateOfBirth ? p.dateOfBirth.toISOString().slice(0, 10) : null });
   const out: PlanRow[] = [];
   const matchedIds = new Set<string>();
   rows.forEach((r, idx) => {
@@ -45,21 +51,27 @@ export function planProfileImport(rows: string[][], map: ImportMap, fields: Impo
     if (!name) return;
     const dob = cell(r, map.dob) ? parseLooseDate(cell(r, map.dob)) : null;
     const k = dob ? childKey(name, dob) : null;
+    const row = idx + 2;
     const hits = k ? (byKey.get(k) ?? []) : (byName.get(nameKey(name)) ?? []);
-    if (hits.length !== 1) {
-      out.push({ row: idx + 2, name, status: hits.length ? "ambiguous" : "unmatched", changes: [] });
+    // An ambiguous name the admin has resolved: the picked person (only one of the candidates counts).
+    const pickedId = map.picks?.[row];
+    const picked = pickedId && hits.some((h) => h.id === pickedId) ? byId.get(pickedId) : undefined;
+    if (hits.length !== 1 && !picked) {
+      out.push({ row, name, status: hits.length ? "ambiguous" : "unmatched", candidates: hits.length ? hits.map(asCandidate) : undefined, changes: [] });
       return;
     }
-    const p = hits[0];
+    const p = picked ?? hits[0];
     matchedIds.add(p.id);
-    const changes = mapped.flatMap(([key, col]) => {
-      const to = storedValue(fieldOf.get(key)!, cell(r, col));
+    const changes = [
+      ...mapped.map(([key, col]) => [key, storedValue(fieldOf.get(key)!, cell(r, col))] as const),
+      ...manual.map(([key, v]) => [key, storedValue(fieldOf.get(key)!, v)] as const),
+    ].flatMap(([key, to]) => {
       const from = p.values[key] ?? "";
       return to && to !== from ? [{ key, from, to }] : [];
     });
-    out.push({ row: idx + 2, name, status: "matched", personId: p.id, personName: p.name, changes });
+    out.push({ row, name, status: "matched", personId: p.id, personName: p.name, picked: !!picked, changes, candidates: picked ? hits.map(asCandidate) : undefined });
   });
-  const keys = mapped.map(([k]) => k);
+  const keys = [...new Set([...mapped.map(([k]) => k), ...manual.map(([k]) => k)])];
   const cleared = clearOthers
     ? people.filter((p) => !matchedIds.has(p.id)).flatMap((p) => {
         const has = keys.filter((k) => (p.values[k] ?? "") !== "");
