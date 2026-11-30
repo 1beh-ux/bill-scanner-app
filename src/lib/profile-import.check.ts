@@ -32,4 +32,9 @@ assert.deepEqual(p2.rows[0].changes, [{ key: "rada", from: "", to: "true" }]);
 assert.equal(p2.rows[1].status, "matched");
 assert.equal(p2.rows[1].personId, "d");
 assert.equal(planProfileImport(list, { name: 0, fields: {}, manual: { rada: "Ano" } }, fields, people, false).rows[1].candidates?.length, 2);
+// Matching by another identifier: an e-mail alone, or an e-mail deciding between two people of the same name.
+const withIds: ImportPerson[] = people.map((p) => ({ ...p, ids: { email: p.id === "c" ? ["eva@x.cz"] : p.id === "d" ? ["EVA.mala@y.cz"] : [] } }));
+const byMail = planProfileImport([["", "eva.mala@y.cz"], ["Eva Malá", "eva@x.cz"]], { name: 0, match: [{ col: 1, key: "email" }], fields: {}, manual: { rada: "Ano" } }, fields, withIds, false);
+assert.equal(byMail.rows[0].personId, "d");
+assert.equal(byMail.rows[1].personId, "c");
 console.log("profile import ok");

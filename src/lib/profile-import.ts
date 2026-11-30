@@ -8,11 +8,21 @@ import { childKey, nameKey } from "@/lib/children";
 import { toBoolean } from "@/lib/participant-fields";
 import { parseLooseDate } from "@/lib/field-calc";
 
-export type ImportPerson = { id: string; name: string; dateOfBirth: Date | null; values: Record<string, string> };
+// ids: what else identifies the person (2026-11-30): "email" / "phone" (their own and their guardians'), and any
+// field's value by its key -- matched case-, space- and diacritics-insensitively (phones by their last 9 digits).
+export type ImportPerson = { id: string; name: string; dateOfBirth: Date | null; values: Record<string, string>; ids?: Record<string, string[]> };
 export type ImportField = { key: string; label: string; fieldType: string; options?: unknown };
 // fields: column → field; manual (2026-11-30): field → one value for every matched person (a plain list of names
 // is enough: "these 17 are Člen rady PS 2027 = Ano"); picks: row → the person chosen for an ambiguous name.
-export type ImportMap = { name?: number; first?: number; last?: number; dob?: number; fields: Record<string, number>; manual?: Record<string, string>; picks?: Record<number, string> };
+export type ImportMap = { name?: number; first?: number; last?: number; dob?: number; match?: { col: number; key: string }[]; fields: Record<string, number>; manual?: Record<string, string>; picks?: Record<number, string> };
+
+/** An identifier as compared: no case, spaces or diacritics; a phone by its last 9 digits. */
+export function normId(key: string, v: string): string {
+  const s = v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, "");
+  if (key === "phone") return s.replace(/\D/g, "").slice(-9);
+  return s;
+}
+const idsOf = (p: ImportPerson, key: string) => (p.ids?.[key] ?? (p.values[key] ? [p.values[key]] : [])).map((v) => normId(key, v)).filter(Boolean);
 export type Candidate = { id: string; name: string; dateOfBirth: string | null };
 export type PlanRow = { row: number; name: string; status: "matched" | "unmatched" | "ambiguous"; personId?: string; personName?: string; candidates?: Candidate[]; picked?: boolean; changes: { key: string; from: string; to: string }[] };
 export type ImportPlan = { rows: PlanRow[]; cleared: { personId: string; name: string; keys: string[] }[]; counts: { matched: number; changed: number; unmatched: number; ambiguous: number; cleared: number } };
@@ -48,11 +58,17 @@ export function planProfileImport(rows: string[][], map: ImportMap, fields: Impo
   const matchedIds = new Set<string>();
   rows.forEach((r, idx) => {
     const name = (cell(r, map.name) || [cell(r, map.first), cell(r, map.last)].filter(Boolean).join(" ")).replace(/\s+/g, " ");
-    if (!name) return;
+    // Other identifiers in this row (e-mail, phone, any field): every one given must fit.
+    const ids = (map.match ?? []).map((m) => ({ key: m.key, v: normId(m.key, cell(r, m.col)) })).filter((m) => m.v);
+    if (!name && !ids.length) return;
     const dob = cell(r, map.dob) ? parseLooseDate(cell(r, map.dob)) : null;
-    const k = dob ? childKey(name, dob) : null;
+    const k = name && dob ? childKey(name, dob) : null;
     const row = idx + 2;
-    const hits = k ? (byKey.get(k) ?? []) : (byName.get(nameKey(name)) ?? []);
+    const fits = (p: ImportPerson) => ids.every((m) => idsOf(p, m.key).includes(m.v));
+    let hits = name ? (k ? (byKey.get(k) ?? []) : (byName.get(nameKey(name)) ?? [])) : people;
+    hits = hits.filter(fits);
+    // A name nobody has (a nickname, a typo) but an identifier that fits exactly one person: that person.
+    if (!hits.length && name && ids.length) hits = people.filter(fits);
     // An ambiguous name the admin has resolved: the picked person (only one of the candidates counts).
     const pickedId = map.picks?.[row];
     const picked = pickedId && hits.some((h) => h.id === pickedId) ? byId.get(pickedId) : undefined;
@@ -69,7 +85,7 @@ export function planProfileImport(rows: string[][], map: ImportMap, fields: Impo
       const from = p.values[key] ?? "";
       return to && to !== from ? [{ key, from, to }] : [];
     });
-    out.push({ row, name, status: "matched", personId: p.id, personName: p.name, picked: !!picked, changes, candidates: picked ? hits.map(asCandidate) : undefined });
+    out.push({ row, name: name || ids.map((m) => cell(r, (map.match ?? []).find((x) => x.key === m.key)!.col)).join(", "), status: "matched", personId: p.id, personName: p.name, picked: !!picked, changes, candidates: picked ? hits.map(asCandidate) : undefined });
   });
   const keys = [...new Set([...mapped.map(([k]) => k), ...manual.map(([k]) => k)])];
   const cleared = clearOthers
