@@ -60,6 +60,8 @@ export default function ChildrenPage() {
   const [busy, setBusy] = useState(false);
   const [linkInput, setLinkInput] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // "Vytvořit rodinu z vybraných": the name being typed (null = closed).
+  const [familyName, setFamilyName] = useState<string | null>(null);
   // Lidé (slice 3 A): children stay the default view; adults are members too.
   // 2026-11-29: everybody by default (children, adults, outside the organization).
   const [who, setWho] = useState<"children" | "adults" | "external" | "all">("all");
@@ -213,6 +215,21 @@ export default function ChildrenPage() {
   // "Poslat odkaz": one e-mail per family (its link), people without a family their own.
   // Inactive people (slice 8 #2) are skipped -- the button says how many.
   const selectedPeople = (data?.children ?? []).filter((c) => selected.has(c.id));
+  async function createFamily() {
+    if (!familyName?.trim()) return;
+    // People already in a family move into the new one -- asked first.
+    const inFamily = selectedPeople.filter((c) => c.familyId);
+    if (inFamily.length && !(await confirm({ message: t("families.moveConfirm", { names: inFamily.map((c) => `${c.name} (${c.family?.name ?? ""})`).join(", ") }) }))) return;
+    setBusy(true);
+    const res = await fetch("/api/families", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "create", name: familyName.trim(), childIds: selectedPeople.map((c) => c.id), move: true }) }).catch(() => null);
+    setBusy(false);
+    setMessage(res?.ok ? t("families.created", { name: familyName.trim() }) : t("children.errorFailed"));
+    if (res?.ok) {
+      setFamilyName(null);
+      setSelected(new Set());
+      load();
+    }
+  }
   const inactiveSelected = selectedPeople.filter((c) => c.leftAt).length;
   const sendTargets = [...new Set(selectedPeople.filter((c) => !c.leftAt).map((c) => (c.familyId ? familyTarget(c.familyId) : c.id)))];
 
@@ -442,6 +459,23 @@ export default function ChildrenPage() {
                 <button onClick={removeSelected} disabled={busy} title={t("people.deleteHint")} className={btn + " text-red-600"}>
                   {t("people.deleteSelected", { count: String(selected.size) })}
                 </button>
+              )}
+              {/* A family by hand (2026-12-01): from the ticked people. */}
+              {selected.size > 1 && familyName === null && (
+                <button onClick={() => setFamilyName(t("families.defaultName", { surname: (selectedPeople.find((c) => c.isAdult) ?? selectedPeople[0])?.name.trim().split(/\s+/).pop() ?? "" }))} disabled={busy} className={btn}>
+                  {t("families.createFromSelected", { count: String(selected.size) })}
+                </button>
+              )}
+              {familyName !== null && (
+                <span className="flex flex-wrap items-center gap-2">
+                  <input value={familyName} onChange={(e) => setFamilyName(e.target.value)} aria-label={t("families.name")} className={inputClassSm} />
+                  <button onClick={createFamily} disabled={busy || !familyName.trim()} className={btn}>
+                    {t("families.create")}
+                  </button>
+                  <button onClick={() => setFamilyName(null)} className={btn}>
+                    {t("common.cancel")}
+                  </button>
+                </span>
               )}
               {sendTargets.length > 0 && (
                 <button onClick={() => router.push(portalComposeHref(sendTargets))} title={t("people.sendLinkHint")} className={btn}>

@@ -339,7 +339,7 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
                     ])
                   ),
                   ...pick(reg, ["registration", "eventAnswers", "healthNotes", "incidents", "medsReported", "medPlans", "parentQuestions"]),
-                  ...pick(per, ["changes", "guardians", "personDocuments", "allEvents", "communication", "delete"]),
+                  ...pick(per, ["changes", "guardians", "personDocuments", "allEvents", "communication", "family", "delete"]),
                   diet: reg.regDiet || per.personDiet ? (
                     <div className="flex flex-col gap-3">
                       {reg.regDiet}

@@ -8,6 +8,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { allows, type ViewConfig } from "@/lib/person-view";
 import PendingChanges, { type PendingChange } from "@/components/children/PendingChanges";
 import PersonDocuments from "@/components/children/PersonDocuments";
+import FamilyCard from "@/components/person/FamilyCard";
 import AdultFoodCard from "@/components/adults/AdultFoodCard";
 import GuardianExtraInputs, { useGuardianFields } from "@/components/registration/GuardianExtraInputs";
 import type { PersonDeletePreview } from "@/lib/person-delete";
@@ -21,6 +22,7 @@ type Person = {
   id: string;
   name: string;
   isAdult: boolean;
+  family: { id: string; name: string } | null;
   allergens: string[];
   dietFlags: string[];
   dietNote: string | null;
@@ -144,6 +146,7 @@ export default function PersonBlocks({ childId, view, guardians: showGuardians =
         </section>
       ) }),
     personDocuments: <PersonDocuments childId={childId} />,
+    family: <FamilyCard childId={childId} name={data.name} familyId={data.family?.id ?? null} editable={allows(view, "editFamily")} onChanged={reload} />,
     personDiet: data.isAdult ? <AdultFoodCard key={data.id} childId={childId} initial={{ allergens: data.allergens ?? [], dietFlags: data.dietFlags ?? [], dietNote: data.dietNote }} /> : null,
     allEvents: (
         <section>

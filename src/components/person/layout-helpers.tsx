@@ -21,7 +21,7 @@ export const pick = (cards: Record<string, React.ReactNode>, keys: string[]) => 
 
 /** The cards' names (the layout editor, Pohledy). */
 export const cardTitles = (t: T): Record<string, string> => ({
-  ...Object.fromEntries(["guardians", "registration", "eventAnswers", "healthNotes", "diet", "incidents", "medsReported", "medPlans", "parentQuestions", "allEvents", "communication", "personDocuments", "changes"].map((b) => [b, t(`viewSettings.block.${b}`)])),
+  ...Object.fromEntries(["guardians", "registration", "eventAnswers", "healthNotes", "diet", "incidents", "medsReported", "medPlans", "parentQuestions", "allEvents", "communication", "personDocuments", "changes", "family"].map((b) => [b, t(`viewSettings.block.${b}`)])),
   delete: t("personDelete.title"),
 });
 

@@ -6,12 +6,12 @@ export type ViewContext = BuiltinContext | `custom:${string}`;
 
 export const BLOCKS = [
   "groups", "unused", "guardians", "registration", "eventAnswers", "healthNotes", "parentQuestions", "medsReported", "medPlans",
-  "incidents", "diet", "allEvents", "communication", "personDocuments", "changes",
+  "incidents", "diet", "allEvents", "communication", "personDocuments", "changes", "family",
 ] as const;
 export type Block = (typeof BLOCKS)[number] | `group:${string}`;
 export const FUNCTIONS = [
   "editProfile", "editGuardians", "accept", "priceCategory", "documents", "incidents", "medPlans", "sendSummary", "portalPreview", "sendLink",
-  "deletePerson", "deleteRegistration", "reorder",
+  "deletePerson", "deleteRegistration", "reorder", "editFamily",
 ] as const;
 export type Fn = (typeof FUNCTIONS)[number];
 
@@ -25,17 +25,17 @@ const ALL_FN: Fn[] = [...FUNCTIONS];
 // Built-in defaults: what each context hides / disables when nobody set anything.
 export const DEFAULTS: Record<BuiltinContext, ViewConfig> = {
   org: { hiddenBlocks: ["registration", "eventAnswers", "healthNotes", "parentQuestions", "medsReported", "medPlans", "incidents", "diet"], hiddenFields: [], disabledFunctions: ["accept", "priceCategory", "documents", "incidents", "medPlans", "sendSummary", "deleteRegistration"] },
-  event: { hiddenBlocks: ["unused", "parentQuestions", "medsReported", "medPlans", "incidents", "diet", "personDocuments", "changes"], hiddenFields: [], disabledFunctions: ["incidents", "medPlans", "sendSummary", "reorder", "deletePerson", "sendLink"] },
-  health: { hiddenBlocks: ["unused", "registration", "eventAnswers", "allEvents", "communication", "personDocuments", "changes"], hiddenFields: [], disabledFunctions: ["accept", "priceCategory", "documents", "reorder", "deletePerson", "sendLink", "portalPreview", "deleteRegistration"] },
+  event: { hiddenBlocks: ["unused", "parentQuestions", "medsReported", "medPlans", "incidents", "diet", "personDocuments", "changes", "family"], hiddenFields: [], disabledFunctions: ["incidents", "medPlans", "sendSummary", "reorder", "deletePerson", "sendLink", "editFamily"] },
+  health: { hiddenBlocks: ["unused", "registration", "eventAnswers", "allEvents", "communication", "personDocuments", "changes", "family"], hiddenFields: [], disabledFunctions: ["accept", "priceCategory", "documents", "reorder", "deletePerson", "sendLink", "portalPreview", "deleteRegistration", "editFamily"] },
 };
 
 const strings = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string"))] : undefined);
 
 // Where cards go when nobody placed them: the profile sections ("groups") in column 1, the rest per context.
 export const DEFAULT_COLUMNS: Record<BuiltinContext, Record<string, 1 | 2 | 3>> = {
-  org: { groups: 1, guardians: 2, allEvents: 2, personDocuments: 2, diet: 2, registration: 3, eventAnswers: 3, changes: 3, communication: 3, healthNotes: 3, incidents: 3, medsReported: 3, medPlans: 3, parentQuestions: 3 },
-  event: { groups: 1, registration: 2, eventAnswers: 2, guardians: 2, healthNotes: 3, diet: 3, allEvents: 3, communication: 3, changes: 3, personDocuments: 3, incidents: 3, medsReported: 3, medPlans: 3, parentQuestions: 3 },
-  health: { healthNotes: 1, incidents: 1, medsReported: 1, medPlans: 1, groups: 2, parentQuestions: 2, diet: 2, guardians: 3, registration: 3, eventAnswers: 3, allEvents: 3, communication: 3, changes: 3, personDocuments: 3 },
+  org: { groups: 1, guardians: 2, family: 2, allEvents: 2, personDocuments: 2, diet: 2, registration: 3, eventAnswers: 3, changes: 3, communication: 3, healthNotes: 3, incidents: 3, medsReported: 3, medPlans: 3, parentQuestions: 3 },
+  event: { groups: 1, registration: 2, eventAnswers: 2, guardians: 2, family: 3, healthNotes: 3, diet: 3, allEvents: 3, communication: 3, changes: 3, personDocuments: 3, incidents: 3, medsReported: 3, medPlans: 3, parentQuestions: 3 },
+  health: { healthNotes: 1, incidents: 1, medsReported: 1, medPlans: 1, groups: 2, parentQuestions: 2, diet: 2, guardians: 3, family: 3, registration: 3, eventAnswers: 3, allEvents: 3, communication: 3, changes: 3, personDocuments: 3 },
 };
 
 /** The cards of a view in their columns: the saved layout first, then any card it doesn't place (new sections,

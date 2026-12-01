@@ -102,13 +102,16 @@ export async function POST(req: NextRequest) {
     const name = cleanName(body.name);
     const childIds = ids(body.childIds);
     if (!name || childIds.length === 0) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+    // move (2026-12-01, a family made by hand from Lidé / the person page): people already in a family move into
+    // the new one (their old family, left empty, goes); without it only people not in a family yet join.
+    const move = body.move === true;
+    const before = move ? await prisma.child.findMany({ where: { id: { in: childIds } }, select: { familyId: true } }) : [];
     const family = await prisma.$transaction(async (tx) => {
       const f = await tx.family.create({ data: { name, organizationId } });
-      // Only people not in a family yet: a person is in at most one.
-      await tx.child.updateMany({ where: { id: { in: childIds }, familyId: null }, data: { familyId: f.id } });
+      await tx.child.updateMany({ where: { id: { in: childIds }, ...(move ? {} : { familyId: null }) }, data: { familyId: f.id } });
       return f;
     });
-    await dropEmpty([family.id]);
+    await dropEmpty([family.id, ...before.map((b) => b.familyId)]);
     return NextResponse.json({ ok: true, id: family.id });
   }
 

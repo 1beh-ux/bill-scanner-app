@@ -310,7 +310,7 @@ export default function PersonEventPage({ eventId, participantId, context }: { e
                   </section>
                 ),
                 ...pick(reg, ["registration", "eventAnswers", "healthNotes", "incidents", "medsReported", "medPlans", "parentQuestions"]),
-                ...pick(per, ["changes", "personDocuments", "allEvents", "communication", "delete"]),
+                ...pick(per, ["changes", "personDocuments", "allEvents", "communication", "family", "delete"]),
                 diet: reg.regDiet || per.personDiet ? (
                   <div className="flex flex-col gap-3">
                     {reg.regDiet}
