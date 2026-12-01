@@ -2,6 +2,7 @@
 // (docs/registration-slice5-spec.md) -- pure, no DB, no Node-only imports:
 // the portal, the public form, the admin roster and the self-check
 // (scripts/test-registration-slice5.ts) share it.
+import { toBoolean } from "@/lib/participant-fields";
 import { writeTargets } from "@/lib/field-write-targets";
 import { choiceAnswer } from "@/lib/participant-fields";
 import { readFormConfig } from "@/lib/form-config";
@@ -149,7 +150,9 @@ export function cleanFieldValue(f: { fieldType: string; options: unknown }, raw:
   if (!value) return "";
   if (f.fieldType === "select" && selectOptions(f.options).length && !selectOptions(f.options).includes(value)) return null;
   if (f.fieldType === "date" && !isIsoDate(value)) return null;
-  if (f.fieldType === "boolean" || f.fieldType === "consent") return value === "true" ? "true" : "false";
+  // 2026-12-01: read like everywhere else (ANO / Ano / x / 1 / the field's own words = yes) -- an untouched, ticked
+  // box sends back the stored "ANO" (e.g. from an import), which the old strict "true" check turned into "false".
+  if (f.fieldType === "boolean" || f.fieldType === "consent") return toBoolean(value, f.options) ?? "false";
   // Fields Manager types (phase 3c). Several choices: items one per line, each a listed option.
   if (f.fieldType === "multi") {
     const items = [...new Set(value.split("\n").map((x) => x.trim()).filter(Boolean))];

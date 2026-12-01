@@ -6,6 +6,7 @@
 // whose event is active AND registration-connected, only for keys that event
 // has as a field. Closed events are history and never touched; unconnected
 // events never read profiles at all.
+import { toBoolean } from "@/lib/participant-fields";
 import { prisma } from "@/lib/prisma";
 import { fullNameFrom } from "@/lib/participant-name";
 import { guardianExtra } from "@/lib/guardian-fields";
@@ -151,7 +152,10 @@ export async function pushProfile(childId: string, changed: Record<string, strin
  */
 export async function proposeChange(childId: string, fieldKey: string, oldValue: string, newValue: string): Promise<void> {
   const existing = await prisma.childChange.findFirst({ where: { childId, fieldKey, status: "pending" } });
-  if (newValue === oldValue) {
+  // The same yes / no answer written differently ("ANO" from an import, "true" from the portal) is no change
+  // (2026-12-01).
+  const yesNo = (v: string) => toBoolean(v, null);
+  if (newValue === oldValue || (yesNo(newValue) !== null && yesNo(newValue) === yesNo(oldValue))) {
     if (existing) await prisma.childChange.delete({ where: { id: existing.id } });
     return;
   }
