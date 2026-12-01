@@ -115,6 +115,9 @@ export async function sweepAutomation(now = new Date()): Promise<Record<string, 
   for (const e of events) out[e.id] = await runAutomation(e.id);
   const { dueExports, runSheetExport } = await import("@/lib/sheet-export");
   for (const x of await dueExports(now)) out[`export:${x}`] = await runSheetExport(x);
+  // The organization's people exports (Lidé database, 2026-12-01) on their schedule too.
+  const { duePeopleExports, runPeopleExport } = await import("@/lib/people-export");
+  for (const x of await duePeopleExports(now)) out[`people-export:${x}`] = await runPeopleExport(x);
   return out;
 }
 

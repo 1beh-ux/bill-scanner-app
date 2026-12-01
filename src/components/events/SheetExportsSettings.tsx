@@ -9,18 +9,21 @@ import { CalcMark, type CalcInfo } from "@/components/fields/CalcValue";
 type T = (key: string, vars?: Record<string, string>) => string;
 type Column = { key: string; label: string; used?: boolean; group?: string; calc?: CalcInfo };
 type Group = { id: string; label: string };
-type Export = { id: string; name: string; kind: "participants" | "bills"; sheetUrl: string | null; columns: string[]; headers?: Record<string, string> | null; everyHours: number | null; dailyAt: string | null; conditions: string[]; active: boolean; lastRunAt: string | null; lastError: string | null };
-type View = AutomationView & { exports: Export[]; columns: { participants: Column[]; bills: Column[] }; groups: { participants: Group[]; bills: Group[] } };
+type Kind = "participants" | "bills" | "people";
+type Export = { id: string; name: string; kind: Kind; yearMode?: string; sheetUrl: string | null; columns: string[]; headers?: Record<string, string> | null; everyHours: number | null; dailyAt: string | null; conditions: string[]; active: boolean; lastRunAt: string | null; lastError: string | null };
+type View = AutomationView & { exports: Export[]; columns: Partial<Record<Kind, Column[]>>; groups: Partial<Record<Kind, Group[]>>; shareWith?: { email: string | null; event: string | null }; years?: number[] };
 // headers: own names in the sheet's header row (2026-11-29), by column key; the column stays tied to its field.
-type Draft = { id?: string; name: string; kind: "participants" | "bills"; sheetUrl: string; columns: string[]; headers: Record<string, string>; schedule: "none" | "hours" | "daily"; everyHours: number; dailyAt: string; conditions: string[]; active: boolean };
+type Draft = { id?: string; name: string; kind: Kind; yearMode: string; sheetUrl: string; columns: string[]; headers: Record<string, string>; schedule: "none" | "hours" | "daily"; everyHours: number; dailyAt: string; conditions: string[]; active: boolean };
 
 const input = "rounded-lg border border-mist bg-paper px-2 py-1 text-[13px] text-ink";
 const btn = "rounded-lg border border-mist px-3 py-1 text-[13px] text-ink hover:bg-paper-2 disabled:opacity-50";
 const btnPrimary = "rounded-lg bg-ember px-3 py-1 text-[13px] font-medium text-white hover:bg-ember-hover disabled:opacity-50";
-const empty = (): Draft => ({ name: "", kind: "participants", sheetUrl: "", columns: [], headers: {}, schedule: "none", everyHours: 6, dailyAt: "06:00", conditions: [], active: true });
+const empty = (org = false): Draft => ({ name: "", kind: org ? "people" : "participants", yearMode: "columns", sheetUrl: "", columns: [], headers: {}, schedule: "none", everyHours: 6, dailyAt: "06:00", conditions: [], active: true });
 
-export default function SheetExportsSettings({ eventId, t }: { eventId: string; t: T }) {
-  const url = `/api/events/${eventId}/automation`;
+// org (2026-12-01): the organization's exports of the Lidé database (Pole → Nástroje), the same screen with the
+// years' handling instead of the event's kinds and conditions.
+export default function SheetExportsSettings({ eventId, org = false, t }: { eventId?: string; org?: boolean; t: T }) {
+  const url = org ? "/api/people-exports" : `/api/events/${eventId}/automation`;
   const [data, setData] = useState<View | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,7 +55,7 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
   }
 
   if (!data) return null;
-  const all = draft ? data.columns[draft.kind] : [];
+  const all = draft ? (data.columns[draft.kind] ?? []) : [];
   const chosen = draft ? (draft.columns.length ? draft.columns : all.map((c) => c.key)) : [];
   const label = (k: string) => all.find((c) => c.key === k)?.label ?? k;
   const colOf = (k: string) => all.find((c) => c.key === k);
@@ -60,9 +63,9 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
   const calcMark = (c?: Column) => c?.calc && <CalcMark info={c.calc} t={t} />;
   const q = search.trim().toLowerCase();
   const rest = all.filter((c) => !chosen.includes(c.key) && (!q || c.label.toLowerCase().includes(q)));
-  const groups = draft ? data.groups[draft.kind] : [];
+  const groups = draft ? (data.groups[draft.kind] ?? []) : [];
   // A new export / another kind starts with the columns used in this event (the rest stays on the right).
-  const usedKeys = (kind: Draft["kind"]) => data.columns[kind].filter((c) => c.used).map((c) => c.key);
+  const usedKeys = (kind: Draft["kind"]) => (data.columns[kind] ?? []).filter((c) => c.used).map((c) => c.key);
   const drop = (at: number) => {
     if (!draft || !dragKey) return;
     const without = chosen.filter((k) => k !== dragKey);
@@ -83,7 +86,7 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
     setDraft({ ...draft, columns: next });
   };
   const edit = (x: Export) =>
-    setDraft({ id: x.id, name: x.name, kind: x.kind, sheetUrl: x.sheetUrl ?? "", columns: x.columns, headers: x.headers ?? {}, schedule: x.everyHours ? "hours" : x.dailyAt ? "daily" : "none", everyHours: x.everyHours ?? 6, dailyAt: x.dailyAt ?? "06:00", conditions: x.conditions, active: x.active });
+    setDraft({ id: x.id, name: x.name, kind: x.kind, yearMode: x.yearMode ?? "columns", sheetUrl: x.sheetUrl ?? "", columns: x.columns, headers: x.headers ?? {}, schedule: x.everyHours ? "hours" : x.dailyAt ? "daily" : "none", everyHours: x.everyHours ?? 6, dailyAt: x.dailyAt ?? "06:00", conditions: x.conditions, active: x.active });
   const condOf = (key: string) => data.conditions.find((c) => c.key === key);
 
   return (
@@ -117,7 +120,7 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
         </div>
       ))}
       {!draft && (
-        <button type="button" onClick={() => setDraft({ ...empty(), columns: usedKeys("participants") })} className={btn + " mt-2"}>
+        <button type="button" onClick={() => setDraft({ ...empty(org), columns: usedKeys(org ? "people" : "participants") })} className={btn + " mt-2"}>
           + {t("sheetExports.add")}
         </button>
       )}
@@ -129,6 +132,18 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
               {t("sheetExports.name")}
               <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={input} placeholder={t("sheetExports.namePlaceholder")} />
             </label>
+            {org ? (
+              <label className="flex flex-col gap-0.5">
+                {t("sheetExports.yearMode")}
+                <select value={draft.yearMode} onChange={(e) => setDraft({ ...draft, yearMode: e.target.value })} className={input}>
+                  {["columns", "list", "rows"].map((m) => (
+                    <option key={m} value={m}>
+                      {t(`sheetExports.yearMode.${m}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
             <label className="flex flex-col gap-0.5">
               {t("sheetExports.what")}
               <select value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as Draft["kind"], columns: usedKeys(e.target.value as Draft["kind"]), conditions: [] })} className={input}>
@@ -136,6 +151,7 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
                 <option value="bills">{t("sheetExports.kind.bills")}</option>
               </select>
             </label>
+            )}
             <label className="flex min-w-[16rem] flex-1 flex-col gap-0.5">
               {t("sheetExports.sheet")}
               <span className="flex items-center gap-2">
@@ -149,6 +165,14 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
             </label>
           </div>
 
+          {org && (
+            <div className="flex flex-col gap-1 rounded-lg border border-mist bg-paper px-3 py-2 text-[12.5px] text-ink-secondary">
+              <span>{t(`sheetExports.yearModeHint.${draft.yearMode}`, { years: (data.years ?? []).join(", ") })}</span>
+              <span>
+                {data.shareWith?.email ? t("sheetExports.shareWith", { email: data.shareWith.email, event: data.shareWith.event ?? "" }) : t("sheetExports.noDriveEvent")}
+              </span>
+            </div>
+          )}
           <div>
             <p className="mb-1 font-medium text-ink">{t("sheetExports.columns")}</p>
             <p className="mb-1 text-[12px] text-ink-secondary">{t("sheetExports.columnsHint")}</p>
@@ -269,6 +293,7 @@ export default function SheetExportsSettings({ eventId, t }: { eventId: string; 
                   id: draft.id,
                   name: draft.name,
                   kind: draft.kind,
+                  yearMode: draft.yearMode,
                   sheetUrl: draft.sheetUrl,
                   columns: draft.columns,
                   headers: draft.headers,

@@ -1952,6 +1952,7 @@ model Organization {
   @@map("organizations")
   // The one person view (2026-11-30, src/lib/person-view.ts): the organization's settings per context.
   personViews Json? @map("person_views")
+  orgSheetExports OrgSheetExport[]
 }
 
 // Fio account watched for incoming payments (docs/bank-payments-design.md).
@@ -3193,4 +3194,31 @@ model SheetExport {
 
   @@index([eventId])
   @@map("sheet_exports")
+}
+
+// Exporty do tabulek for the whole organization (2026-12-01): the Lidé database (every person, every year) into a
+// Google Sheet -- columns in order with own names, a schedule or "run now", like an event's exports. yearMode:
+// "columns" = a column per membership year (ANO / empty), "list" = one column "2025, 2026", "rows" = a row per
+// person and year, APPEND-ONLY (a new row only when that person-year changed: a history; appendState = the
+// hashes already written).
+model OrgSheetExport {
+  id             String       @id @default(uuid())
+  organizationId String       @map("organization_id")
+  name           String
+  sheetId        String?      @map("sheet_id")
+  columns        String[]     @default([])
+  headers        Json?
+  yearMode       String       @default("columns") @map("year_mode")
+  everyHours     Int?         @map("every_hours")
+  dailyAt        String?      @map("daily_at")
+  active         Boolean      @default(true)
+  appendState    Json?        @map("append_state")
+  lastRunAt      DateTime?    @map("last_run_at")
+  lastError      String?      @map("last_error")
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("org_sheet_exports")
 }

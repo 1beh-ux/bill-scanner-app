@@ -1,5 +1,6 @@
 "use client";
 
+import SheetExportsSettings from "@/components/events/SheetExportsSettings";
 import StructureEditor from "@/components/fields/StructureEditor";
 import ViewSettings from "@/components/person/ViewSettings";
 import ProfileImport from "@/components/fields/ProfileImport";
@@ -30,7 +31,8 @@ import type { FmDocTemplate, FmOverview } from "./types";
 const TABS = ["form", "portal", "data", "structure", "views", "tools"] as const;
 type Tab = (typeof TABS)[number];
 // "profiles" (2026-11-29): Import údajů do profilů -- organization fields on people, no event.
-const TOOLS = ["import", "profiles", "review", "documents", "cleanup"] as const;
+// "peopleExport" (2026-12-01): Exporty do tabulek of the whole Lidé database (every year).
+const TOOLS = ["import", "profiles", "peopleExport", "review", "documents", "cleanup"] as const;
 type Tool = (typeof TOOLS)[number];
 const OLD_TAB: Record<string, [Tab, Tool?]> = { overview: ["data"], list: ["data"], usage: ["data"], documents: ["tools", "documents"], import: ["tools", "import"], review: ["tools", "review"], cleanup: ["tools", "cleanup"] };
 const SURFACE_USES = new Set(["lists", "health", "mail", "email", "documents"]);
@@ -235,6 +237,7 @@ export default function FieldsManager() {
       {tab === "tools" && tool === "review" && data.eventId && <ReviewQueue key={data.eventId} eventId={data.eventId} onChanged={refresh} />}
       {tab === "tools" && tool === "import" && data.eventId && <ImportWizard key={data.eventId} eventId={data.eventId} />}
       {tab === "tools" && tool === "profiles" && <ProfileImport overview={data} />}
+      {tab === "tools" && tool === "peopleExport" && <SheetExportsSettings org t={t} />}
       {tab === "views" && <ViewSettings eventId={data.eventId ?? null} />}
       {tab === "structure" && <StructureEditor fields={data.fields.filter((f) => f.fromTemplate).map((f) => ({ key: f.key, level: f.level, profileSection: f.profileSection }))} onSaved={refresh} />}
     </div>
