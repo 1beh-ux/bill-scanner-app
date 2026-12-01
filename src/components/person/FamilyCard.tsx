@@ -27,16 +27,19 @@ export default function FamilyCard({ childId, name, familyId, editable, onChange
       .then((d: { families: Family[] } | null) => setFamily(d?.families.find((f) => f.id === familyId) ?? null))
       .catch(() => {});
   useEffect(() => {
+    if (familyId) {
+      load();
+      return;
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (familyId) load();
-    else setFamily(null);
+    setFamily(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [familyId]);
   useEffect(() => {
     if (!adding || people) return;
     fetch("/api/children").then((r) => (r.ok ? r.json() : null)).then((d: { children: Person[] } | null) => d && setPeople(d.children)).catch(() => {});
   }, [adding, people]);
-  const members = family?.members ?? [];
+  const members = useMemo(() => family?.members ?? [], [family]);
   const found = useMemo(() => {
     const n = fold(q.trim());
     return n.length < 2 ? [] : (people ?? []).filter((p) => p.id !== childId && !members.some((m) => m.id === p.id) && fold(p.name).includes(n)).slice(0, 8);
