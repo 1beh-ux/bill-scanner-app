@@ -481,6 +481,7 @@ async function main() {
     { key: "viewSettings.fnHint.editFamily", cs: "Přidat osobu do rodiny (nebo vytvořit novou rodinu) a odebírat členy.", en: "Add a person to the family (or make a new family) and remove members." },
     { key: "fieldsManager.tab.peopleExport", cs: "Export Lidí do tabulky", en: "Export Lidé to a sheet" },
     { key: "sheetExports.kind.people", cs: "Lidé (celá organizace)", en: "Lidé (the whole organization)" },
+    { key: "sheetExports.group.years", cs: "Členské roky (sloupec za každý rok)", en: "Membership years (a column per year)" },
     { key: "sheetExports.group.person", cs: "Osoba", en: "Person" },
     { key: "sheetExports.yearMode", cs: "Roky registrace", en: "Years of registration" },
     { key: "sheetExports.yearMode.columns", cs: "Každý rok vlastní sloupec (ANO)", en: "A column per year (ANO)" },

@@ -16,6 +16,9 @@ import { guardianSlots as clampSlots } from "@/lib/org-features";
 import { inputOptions, readGuardianSettings } from "@/lib/guardian-fields";
 import { formatFieldValue } from "@/lib/participant-fields";
 import { isDue } from "@/lib/sheet-export";
+import { currentConditions } from "@/lib/automation";
+import { withMembers } from "@/lib/children";
+import { effectivePriceCzk } from "@/lib/document-variables";
 
 export type YearMode = "columns" | "list" | "rows";
 export const YEAR_MODES: YearMode[] = ["columns", "list", "rows"];
@@ -34,6 +37,38 @@ const PERSON_COLUMNS: [string, string][] = [
   ["p:contact", "Kontaktní e-mail"],
   ["p:portal", "Má odkaz do portálu"],
 ];
+// Per membership year (2026-12-02): the registration's price, whether the payment document is in and whether
+// it is "Kompletní" (the participants list's column: accepted + every tracked document). In "columns" / "list"
+// one column per year each, in "rows" one column for the row's year.
+const YEAR_COLUMNS: [string, string][] = [
+  ["y:amount", "Částka"],
+  ["y:paid", "Zaplaceno"],
+  ["y:complete", "Kompletní"],
+];
+type YearInfo = { amount: string; paid: string; complete: string };
+
+/** person id -> year -> the registration's price / paid / complete (the first registration of the year wins). */
+async function yearInfo(organizationId: string): Promise<Map<string, Map<number, YearInfo>>> {
+  const out = new Map<string, Map<number, YearInfo>>();
+  const events = await prisma.event.findMany({ where: { organizationId, kind: "membership", membershipYear: { not: null } }, orderBy: { startDate: "asc" } });
+  for (const e of events) {
+    const [priced, cond, parts] = await Promise.all([
+      withMembers(e),
+      currentConditions(e.id),
+      prisma.participant.findMany({ where: { eventId: e.id, active: true, childId: { not: null } } }),
+    ]);
+    for (const p of parts) {
+      const mine = out.get(p.childId!) ?? new Map<number, YearInfo>();
+      if (mine.has(e.membershipYear!)) continue;
+      const c = cond.get(p.id);
+      const price = p.acceptedPriceCzk ?? effectivePriceCzk({ ...p, customFieldValues: p.customFieldValues as Record<string, string> | null, guardians: [] }, priced);
+      mine.set(e.membershipYear!, { amount: price == null ? "" : String(price), paid: !e.paymentDocTypeId ? "" : c?.has("paid") ? "ANO" : "NE", complete: c?.has("complete") ? "ANO" : "NE" });
+      out.set(p.childId!, mine);
+    }
+  }
+  return out;
+}
+
 const GUARDIAN_PROPS: [string, string][] = [["name", "jméno"], ["email", "e-mail"], ["phone", "telefon"], ["relation", "vztah"]];
 const date = (d: Date | null) => (d ? d.toLocaleDateString("cs-CZ", { timeZone: "Europe/Prague" }) : "");
 const yearsOld = (d: Date | null) => {
@@ -73,12 +108,14 @@ export async function availablePeopleColumns(organizationId: string): Promise<{ 
       ...GUARDIAN_PROPS.map(([p, l]) => ({ key: `g:guardian${n}_${p}`, label: `Zástupce ${n} – ${l}`, used: n === 1, group: "guardians" })),
       ...guardianOwn.map((f) => ({ key: `g:guardian${n}_${f.key}`, label: `Zástupce ${n} – ${f.label}`, used: false, group: "guardians" })),
     ]),
+    ...YEAR_COLUMNS.map(([key, label]) => ({ key, label, used: false, group: "years" })),
     ...[...new Map(docTemplates.map((d) => [d.key!, d.name])).entries()].map(([key, name]) => ({ key: `d:${key}`, label: `Dokument: ${name}`, used: false, group: "documents" })),
   ];
   const groups = [
     { id: "person", label: "Osoba" },
     ...structure.map((s) => ({ id: `s:${s.key}`, label: s.label })),
     { id: "guardians", label: "Zástupci" },
+    { id: "years", label: "Členské roky (za každý rok)" },
     { id: "documents", label: "Trvalé dokumenty" },
   ].filter((g) => columns.some((c) => c.group === g.id));
   return { columns, groups, years };
@@ -94,12 +131,18 @@ export async function peopleRows(organizationId: string, chosen: string[], heade
   const { org, templates, people, years } = await orgData(organizationId);
   const { columns } = await availablePeopleColumns(organizationId);
   const cols = (chosen.length ? chosen : columns.filter((c) => c.used).map((c) => c.key)).map((k) => columns.find((c) => c.key === k)).filter((c): c is PeopleColumn => !!c);
+  const yearCols = cols.filter((c) => c.key.startsWith("y:"));
+  const plain = cols.filter((c) => !c.key.startsWith("y:"));
+  const info = yearCols.length ? await yearInfo(organizationId) : new Map<string, Map<number, YearInfo>>();
+  const yearCell = (personId: string, y: number, c: PeopleColumn) => info.get(personId)?.get(y)?.[c.key.slice(2) as keyof YearInfo] ?? "";
   const guardianOwn = readGuardianSettings(org.guardianProps).fields;
   const tplOf = new Map(templates.map((t) => [t.key, t]));
   const header = [
     ...(mode === "rows" ? ["Rok", "Stav registrace"] : []),
-    ...cols.map((c) => headerOf(c, headers)),
-    ...(mode === "columns" ? years.map((y) => `Registrace ${y}`) : mode === "list" ? ["Roky registrace"] : []),
+    ...plain.map((c) => headerOf(c, headers)),
+    ...(mode === "rows" ? yearCols.map((c) => headerOf(c, headers)) : []),
+    ...(mode === "columns" ? years.flatMap((y) => [`Registrace ${y}`, ...yearCols.map((c) => `${headerOf(c, headers)} ${y}`)]) : []),
+    ...(mode === "list" ? ["Roky registrace", ...years.flatMap((y) => yearCols.map((c) => `${headerOf(c, headers)} ${y}`))] : []),
   ];
   const rows: { key: string; values: string[] }[] = [];
   for (const p of people) {
@@ -134,15 +177,15 @@ export async function peopleRows(organizationId: string, chosen: string[], heade
       if (k.startsWith("d:")) return docs.has(k.slice(2)) ? "ANO" : "";
       return "";
     };
-    const base = cols.map((c) => sheetText(cell(c)));
+    const base = plain.map((c) => sheetText(cell(c)));
     if (mode === "rows") {
-      if (!regs.length) rows.push({ key: `${p.id}|`, values: ["", "", ...base] });
+      if (!regs.length) rows.push({ key: `${p.id}|`, values: ["", "", ...base, ...yearCols.map(() => "")] });
       for (const y of yearsOf) {
         const st = regs.filter((x) => x.event.membershipYear === y).some((x) => x.registrationStatus === "accepted") ? "přijatá" : "čeká";
-        rows.push({ key: `${p.id}|${y}`, values: [String(y), st, ...base] });
+        rows.push({ key: `${p.id}|${y}`, values: [String(y), st, ...base, ...yearCols.map((c) => yearCell(p.id, y, c))] });
       }
-    } else if (mode === "columns") rows.push({ key: p.id, values: [...base, ...years.map((y) => (yearsOf.includes(y) ? "ANO" : ""))] });
-    else rows.push({ key: p.id, values: [...base, yearsOf.join(", ")] });
+    } else if (mode === "columns") rows.push({ key: p.id, values: [...base, ...years.flatMap((y) => [yearsOf.includes(y) ? "ANO" : "", ...yearCols.map((c) => yearCell(p.id, y, c))])] });
+    else rows.push({ key: p.id, values: [...base, yearsOf.join(", "), ...years.flatMap((y) => yearCols.map((c) => yearCell(p.id, y, c)))] });
   }
   return { header, rows };
 }
