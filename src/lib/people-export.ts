@@ -19,6 +19,9 @@ import { isDue } from "@/lib/sheet-export";
 import { currentConditions } from "@/lib/automation";
 import { withMembers } from "@/lib/children";
 import { effectivePriceCzk } from "@/lib/document-variables";
+import { docState, RECEIVED_WHERE } from "@/lib/registration-status";
+import { profileDocuments } from "@/lib/person-documents";
+import { detailsDocuments } from "@/lib/details-documents";
 
 export type YearMode = "columns" | "list" | "rows";
 export const YEAR_MODES: YearMode[] = ["columns", "list", "rows"];
@@ -45,26 +48,63 @@ const YEAR_COLUMNS: [string, string][] = [
   ["y:paid", "Zaplaceno"],
   ["y:complete", "Kompletní"],
 ];
-type YearInfo = { amount: string; paid: string; complete: string };
+type YearInfo = { amount: string; paid: string; complete: string; docs: Map<string, string> };
+const DOC_TEXT = { received: "přijato", pending: "ke kontrole", rejected: "zamítnuto", none: "chybí" } as const;
+// A document type across years: its permanent template's key, else its name (each year's event has its own copy).
+const docId = (d: { key: string | null; name: string }) => d.key ?? `n:${d.name}`;
+const isTracked = (d: { data: unknown }) => !(d.data as { staticAttachment?: unknown } | null)?.staticAttachment;
+
+/** The membership years' document types that are per year (active, not permanent -- those are one column of the
+ *  person, "d:<key>" --, not the payment, not a static attachment), once each. */
+async function yearDocTypes(organizationId: string): Promise<{ id: string; name: string }[]> {
+  const rows = await prisma.eventListItem.findMany({
+    where: { kind: "document", active: true, event: { organizationId, kind: "membership", membershipYear: { not: null } } },
+    select: { id: true, key: true, name: true, data: true, event: { select: { paymentDocTypeId: true } } },
+    orderBy: [{ event: { startDate: "asc" } }, { sortOrder: "asc" }],
+  });
+  return [...new Map(rows.filter((d) => !d.key && d.id !== d.event.paymentDocTypeId && isTracked(d)).map((d) => [docId(d), d.name])).entries()].map(([id, name]) => ({ id, name }));
+}
 
 /** person id -> year -> the registration's price / paid / complete (the first registration of the year wins). */
 async function yearInfo(organizationId: string): Promise<Map<string, Map<number, YearInfo>>> {
   const out = new Map<string, Map<number, YearInfo>>();
   const events = await prisma.event.findMany({ where: { organizationId, kind: "membership", membershipYear: { not: null } }, orderBy: { startDate: "asc" } });
   for (const e of events) {
-    const [priced, cond, parts] = await Promise.all([
+    const [priced, cond, parts, types] = await Promise.all([
       withMembers(e),
       currentConditions(e.id),
-      prisma.participant.findMany({ where: { eventId: e.id, active: true, childId: { not: null } } }),
+      prisma.participant.findMany({ where: { eventId: e.id, active: true, childId: { not: null } }, include: { documents: true } }),
+      prisma.eventListItem.findMany({ where: { eventId: e.id, kind: "document", active: true }, select: { id: true, key: true, name: true, data: true } }),
     ]);
+    // The documents as the participants list sees them: received on the registration, from the profile, or filled details.
+    const [fromProfile, fromDetails] = await Promise.all([profileDocuments(parts), detailsDocuments(parts.map((p) => p.id))]);
+    const tracked = types.filter((d) => d.id !== e.paymentDocTypeId && isTracked(d));
     for (const p of parts) {
       const mine = out.get(p.childId!) ?? new Map<number, YearInfo>();
       if (mine.has(e.membershipYear!)) continue;
       const c = cond.get(p.id);
       const price = p.acceptedPriceCzk ?? effectivePriceCzk({ ...p, customFieldValues: p.customFieldValues as Record<string, string> | null, guardians: [] }, priced);
-      mine.set(e.membershipYear!, { amount: price == null ? "" : String(price), paid: !e.paymentDocTypeId ? "" : c?.has("paid") ? "ANO" : "NE", complete: c?.has("complete") ? "ANO" : "NE" });
+      const all = [...p.documents, ...(fromProfile.get(p.id) ?? []), ...(fromDetails.get(p.id) ?? [])];
+      const docs = new Map(tracked.map((d) => [docId(d), DOC_TEXT[docState(all, d.id).state]]));
+      mine.set(e.membershipYear!, { amount: price == null ? "" : String(price), paid: !e.paymentDocTypeId ? "" : c?.has("paid") ? "ANO" : "NE", complete: c?.has("complete") ? "ANO" : "NE", docs });
       out.set(p.childId!, mine);
     }
+  }
+  return out;
+}
+
+/** person id -> the long-term documents (template keys) received with a registration of ANY event of the
+ *  organization -- e.g. imported with Registrace 2026, or uploaded with a later registration or a camp. */
+async function receivedLongTerm(organizationId: string): Promise<Map<string, Set<string>>> {
+  const rows = await prisma.participantDocument.findMany({
+    where: { ...RECEIVED_WHERE, eventListItem: { key: { not: null }, event: { organizationId } }, participant: { childId: { not: null } } },
+    select: { eventListItem: { select: { key: true } }, participant: { select: { childId: true } } },
+  });
+  const out = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const set = out.get(r.participant.childId!) ?? new Set<string>();
+    set.add(r.eventListItem.key!);
+    out.set(r.participant.childId!, set);
   }
   return out;
 }
@@ -96,7 +136,7 @@ async function orgData(organizationId: string) {
 /** The columns a people export can have, grouped like everywhere (the person, the structure's sections,
  *  guardians, documents). The year columns follow the year mode and aren't picked. */
 export async function availablePeopleColumns(organizationId: string): Promise<{ columns: PeopleColumn[]; groups: { id: string; label: string }[]; years: number[] }> {
-  const { org, templates, docTemplates, years } = await orgData(organizationId);
+  const [{ org, templates, docTemplates, years }, yearDocs] = await Promise.all([orgData(organizationId), yearDocTypes(organizationId)]);
   const structure = readStructure(org.portalProfileSections);
   const own = new Set(structure.filter((s) => !s.builtin).map((s) => s.key));
   const sectionOf = (t: { profileSection: string | null; level: string }) => (t.profileSection && own.has(t.profileSection) ? t.profileSection : t.level === "detailed" ? "detailed" : "basic");
@@ -109,6 +149,7 @@ export async function availablePeopleColumns(organizationId: string): Promise<{ 
       ...guardianOwn.map((f) => ({ key: `g:guardian${n}_${f.key}`, label: `Zástupce ${n} – ${f.label}`, used: false, group: "guardians" })),
     ]),
     ...YEAR_COLUMNS.map(([key, label]) => ({ key, label, used: false, group: "years" })),
+    ...yearDocs.map((d) => ({ key: `y:doc:${d.id}`, label: `Dokument ${d.name}`, used: false, group: "years" })),
     ...[...new Map(docTemplates.map((d) => [d.key!, d.name])).entries()].map(([key, name]) => ({ key: `d:${key}`, label: `Dokument: ${name}`, used: false, group: "documents" })),
   ];
   const groups = [
@@ -134,7 +175,13 @@ export async function peopleRows(organizationId: string, chosen: string[], heade
   const yearCols = cols.filter((c) => c.key.startsWith("y:"));
   const plain = cols.filter((c) => !c.key.startsWith("y:"));
   const info = yearCols.length ? await yearInfo(organizationId) : new Map<string, Map<number, YearInfo>>();
-  const yearCell = (personId: string, y: number, c: PeopleColumn) => info.get(personId)?.get(y)?.[c.key.slice(2) as keyof YearInfo] ?? "";
+  const yearCell = (personId: string, y: number, c: PeopleColumn): string => {
+    const i = info.get(personId)?.get(y);
+    if (!i) return "";
+    if (c.key.startsWith("y:doc:")) return i.docs.get(c.key.slice(6)) ?? "";
+    return (i[c.key.slice(2) as "amount" | "paid" | "complete"] as string) ?? "";
+  };
+  const longTerm = cols.some((c) => c.key.startsWith("d:")) ? await receivedLongTerm(organizationId) : new Map<string, Set<string>>();
   const guardianOwn = readGuardianSettings(org.guardianProps).fields;
   const tplOf = new Map(templates.map((t) => [t.key, t]));
   const header = [
@@ -174,7 +221,8 @@ export async function peopleRows(organizationId: string, chosen: string[], heade
         return t && v ? formatFieldValue(v, t.fieldType as never, t.options).replace(/^—$/, "") : v;
       }
       if (k.startsWith("g:")) return g[k.slice(2)] ?? "";
-      if (k.startsWith("d:")) return docs.has(k.slice(2)) ? "ANO" : "";
+      // A permanent document: kept on the person, or received in any membership year's registration.
+      if (k.startsWith("d:")) return docs.has(k.slice(2)) || longTerm.get(p.id)?.has(k.slice(2)) ? "ANO" : "";
       return "";
     };
     const base = plain.map((c) => sheetText(cell(c)));
