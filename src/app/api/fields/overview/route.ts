@@ -88,7 +88,7 @@ export async function GET(req: NextRequest) {
     formQuestions:
       event.kind === "public_event"
         ? TICKET_QUESTIONS
-        : [{ key: "is_adult", label: "Dospělý / dítě" }, ...(event.publicRegistration ? [{ key: "portal_note", label: "Poznámka k přihlášce" }] : [])],
+        : [], // Dospělý / dítě and the note are real fixed fields now (dospely, poznamka_k_prihlasce -- 2026-12-04).
     lockedKeys: await lockedKeys(organizationId),
   });
 

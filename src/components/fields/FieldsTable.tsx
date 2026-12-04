@@ -55,7 +55,7 @@ export default function FieldsTable({ overview, selected, onSelect, onPatch, onC
   const allRows = [...overview.fields, ...varRows];
   const freeVar = (f: OvField) => isVar(f) && varOf.get(f.key)?.kind === "free";
   // Skupina (2026-11-30): only what kind of field it is -- fixed, calculated, standard, an event variable.
-  const kindGroup = (f: OvField) => (isVar(f) ? "variable" : f.group === "fixed" || f.system || f.locked ? "fixed" : f.calculated ? "calculated" : "standard");
+  const kindGroup = (f: OvField) => (isVar(f) ? "variable" : f.group === "fixed" || f.storage === "fixed" || f.system || f.locked ? "fixed" : f.calculated ? "calculated" : "standard");
   const cols: Col[] = useMemo(
     () => [
       { id: "inEvent", label: t("fieldsManager.table.inEvent"), value: (f) => yn(f.inEvent && f.active), can: (f) => f.fromTemplate && !f.system && !f.locked, body: (_f, v) => ({ inEvent: v === "1" }) },

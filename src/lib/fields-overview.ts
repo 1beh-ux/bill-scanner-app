@@ -167,7 +167,9 @@ export function buildOverview(input: {
     // A question with its own settings (Pole -> Formulář) is asked as set; else today's rules.
     const cfg = readFormConfig(f.formConfig);
     const legacyAsked = input.ticketForm ? f.kind === "custom" && f.active : f.kind === "custom" && (t ? askedTemplate : f.requiredOnRegistration && f.active);
-    const asked = system || askedBuiltin || (cfg && !input.ticketForm ? cfg.ask && f.active : legacyAsked);
+    // The form's own questions, now fixed fields: always asked (the note on the public form).
+    const formOwn = f.kind === "builtin" && (f.key === "dospely" || (f.key === "poznamka_k_prihlasce" && !!input.publicRegistration));
+    const asked = system || askedBuiltin || formOwn || (cfg && !input.ticketForm ? cfg.ask && f.active : legacyAsked);
     const uses = new Set<UseId>(f.surfaces.map((s) => USE_BY_SURFACE[s]).filter((u): u is UseId => !!u));
     if (portal) uses.add("portal");
     if (asked) uses.add("form");

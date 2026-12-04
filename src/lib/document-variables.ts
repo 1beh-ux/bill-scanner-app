@@ -30,6 +30,8 @@ export type ParticipantForMerge = {
   childId?: string | null;
   // Not linked to a person: child / adult as registered (Participant.isAdult).
   isAdult?: boolean | null;
+  // The parent's note sent with the registration (fixed field "poznamka_k_prihlasce").
+  portalNote?: string | null;
   // Price rules (slice 3 C): the chosen category and when the registration was made.
   priceCategory?: string | null;
   createdAt?: Date;
@@ -214,6 +216,7 @@ const BUILTIN_RESOLVERS: Record<string, (p: ParticipantForMerge) => string> = {
   groupName: (p) => p.groupName ?? "",
   dateOfBirth: (p) => formatDate(p.dateOfBirth),
   registrationStatus: (p) => p.registrationStatus,
+  portalNote: (p) => p.portalNote ?? "",
 };
 
 const GUARDIAN_RESOLVERS: Record<string, (p: ParticipantForMerge) => string> = {
@@ -455,6 +458,8 @@ export function fieldTextValues(participant: ParticipantForMerge, event: EventFo
       // A connected event knows who's a member: the membership field reads Ano / Ne, never empty.
       values[f.key] = memberLabel(participant, event);
     } else if (f.kind === "builtin") {
+      // Dospělý / dítě needs the event (a linked person's age at its start).
+      if (fixedDef?.builtinProp === "isAdult") values[f.key] = adultOf(participant, event) ? "dospělý" : "dítě";
       const fn = fixedDef?.builtinProp ? BUILTIN_RESOLVERS[fixedDef.builtinProp] : undefined;
       if (fn) values[f.key] = fn(participant);
     } else if (f.kind === "guardian") {

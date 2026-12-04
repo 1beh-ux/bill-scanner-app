@@ -11,7 +11,7 @@ export type FixedFieldDef = {
   fieldType: ParticipantFieldType;
   label: string;
   defaultSurfaces: ParticipantFieldSurface[];
-  builtinProp?: "name" | "firstName" | "lastName" | "groupName" | "dateOfBirth" | "registrationStatus";
+  builtinProp?: "name" | "firstName" | "lastName" | "groupName" | "dateOfBirth" | "registrationStatus" | "isAdult" | "portalNote";
   guardianProp?: "name" | "email" | "relationship" | "phone";
   computedType?: ComputedFieldType;
 };
@@ -77,6 +77,24 @@ export const FIXED_PARTICIPANT_FIELDS: FixedFieldDef[] = [
     label: "Stav registrace",
     builtinProp: "registrationStatus",
     defaultSurfaces: ["list"],
+  },
+  // 2026-12-04: the form's own questions as real fixed fields, so they can be used everywhere (lists, health,
+  // Pošta, e-mails, documents, exports) like any other. Read-only here: the form / the portal set them.
+  {
+    key: "dospely",
+    kind: "builtin",
+    fieldType: "text",
+    label: "Dospělý / dítě",
+    builtinProp: "isAdult",
+    defaultSurfaces: [],
+  },
+  {
+    key: "poznamka_k_prihlasce",
+    kind: "builtin",
+    fieldType: "text",
+    label: "Poznámka k přihlášce",
+    builtinProp: "portalNote",
+    defaultSurfaces: [],
   },
   {
     key: "zast_jmeno",
