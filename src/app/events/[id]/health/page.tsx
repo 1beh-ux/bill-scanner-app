@@ -13,7 +13,7 @@ import { useRouter } from "next/navigation";
 import StatusUpdateButton from "@/components/mail/StatusUpdateButton";
 import BulkAnswers from "@/components/participants/BulkAnswers";
 import ColumnPicker from "@/components/ColumnPicker";
-import { columnValue, type ColumnParticipant } from "@/lib/participant-columns";
+import { columnValue, isOptionalColumn, type ColumnParticipant } from "@/lib/participant-columns";
 import type { ParticipantFieldDef } from "@/lib/participant-fields";
 import { useTableFilter, type FilterCol } from "@/components/TableFilter";
 
@@ -167,7 +167,7 @@ export default function EventHealthPage({
       </button>
     );
   };
-  const columnOptions = useMemo(() => fields.filter((f) => f.kind !== "builtin" && f.fieldType !== "image"), [fields]);
+  const columnOptions = useMemo(() => fields.filter((f) => isOptionalColumn(f) && f.surfaces.some((s) => s.startsWith("health"))), [fields]);
   const activeColumns = useMemo(
     () => (event?.healthListColumns ?? []).map((k) => columnOptions.find((f) => f.key === k)).filter((f): f is ParticipantFieldDef => !!f),
     [event, columnOptions]

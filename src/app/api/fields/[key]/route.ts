@@ -167,6 +167,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ke
         for (const s of SURFACES[use.use as string]) (use.on ? now.add(s) : now.delete(s));
         data.surfaces = [...now] as never;
         before.surfaces = eventField.surfaces;
+        // 2026-12-05: switched on here = shown there -- added to the list's visible columns (switched off = removed).
+        // An empty "Přehled dokumentů" choice already shows every offered field.
+        const listCol = ({ lists: "participantsListColumns", health: "healthListColumns", mail: "documentsListColumns" } as const)[use.use as "lists" | "health" | "mail"];
+        if (listCol) {
+          const ev = await tx.event.findUniqueOrThrow({ where: { id: eventField.eventId }, select: { [listCol]: true } });
+          const cur = Array.isArray(ev[listCol]) ? (ev[listCol] as unknown[]).filter((k): k is string => typeof k === "string") : [];
+          const next = use.on ? (cur.includes(key) || (listCol === "documentsListColumns" && !cur.length) ? cur : [...cur, key]) : cur.filter((k) => k !== key);
+          if (next.length !== cur.length) await tx.event.update({ where: { id: eventField.eventId }, data: { [listCol]: next } });
+        }
       }
       if (contactRule !== undefined) {
         data.options = { ...((eventField.options as object | null) ?? {}), contactRule: readContactRule(contactRule) } as Prisma.InputJsonValue;

@@ -14,7 +14,7 @@ import { MEMBERSHIP_OFFER_PURPOSE_KEY } from "@/lib/email-template-purpose-keys"
 import StatusUpdateButton from "@/components/mail/StatusUpdateButton";
 import BulkAnswers from "@/components/participants/BulkAnswers";
 import ColumnPicker from "@/components/ColumnPicker";
-import { columnValue } from "@/lib/participant-columns";
+import { columnValue, isOptionalColumn } from "@/lib/participant-columns";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { UploadReviewLink } from "@/components/participants/UploadReview";
 import DriveExportButton from "@/components/participants/DriveExportButton";
@@ -62,6 +62,19 @@ function emptyGuardian(): GuardianDraft {
   return { name: "", email: "", relationship: "", phone: "" };
 }
 
+// The list's own columns (not fields), in their default order; their filter keys and header texts.
+const OWN_COLUMNS = ["@lastName", "@firstName", "@group", "@age", "@registration", "@documents", "@email"];
+const OWN_FILTER: Record<string, string> = { "@lastName": "lastName", "@firstName": "firstName", "@group": "group", "@age": "age", "@registration": "registration", "@documents": "documents", "@email": "email" };
+const OWN_LABEL: Record<string, string> = {
+  "@lastName": "participantsPage.lastNameLabel",
+  "@firstName": "participantsPage.firstNameLabel",
+  "@group": "participantsPage.colGroup",
+  "@age": "participantsPage.colAge",
+  "@registration": "participantsPage.colRegistration",
+  "@documents": "participantsPage.colDocuments",
+  "@email": "participantsPage.contactEmailLabel",
+};
+
 export default function EventParticipantsPage({
   params,
 }: {
@@ -95,6 +108,7 @@ export default function EventParticipantsPage({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const ownLabel = (k: string) => t(OWN_LABEL[k] ?? k);
   // Active event fields -- the roster's optional columns (editing lives on the detail page).
   const [fields, setFields] = useState<ParticipantFieldDef[]>([]);
   // Every non-builtin field with the `list` surface -- candidates for the
@@ -103,19 +117,22 @@ export default function EventParticipantsPage({
   // fixed columns below, so offering them here would just be a second,
   // disconnected toggle for the same thing.
   const dynamicListFields = useMemo(
-    () => fields.filter((f) => f.kind !== "builtin" && f.key !== "Email" && f.surfaces.includes("list")),
+    () => fields.filter((f) => isOptionalColumn(f) && f.surfaces.includes("list")),
     [fields]
   );
   // The actually-displayed columns: the saved order, filtered to fields
   // still eligible (deactivated/removed fields drop out silently), falling
   // back to no optional columns when nothing's configured (U9, audit 2026-11-05): the fixed ones -- name, age,
   // status, documents (incl. the payment document), contact e-mail -- are the sensible default; the rest is opt-in.
-  const activeColumns = useMemo(() => {
-    const eligibleKeys = new Set(dynamicListFields.map((f) => f.key));
-    const saved = (event?.participantsListColumns ?? []).filter((k) => eligibleKeys.has(k));
-    const keys = saved;
-    return keys.map((k) => dynamicListFields.find((f) => f.key === k)!).filter(Boolean);
+  // 2026-12-05: the list's own columns (name, Skupina, age, status, documents, e-mail -- "@…") are in the same saved
+  // order as the fields, so all of them can be moved and hidden. A saved choice from before (fields only) keeps the
+  // own columns first, as they were.
+  const shownKeys = useMemo(() => {
+    const eligible = new Set<string>([...OWN_COLUMNS, ...dynamicListFields.map((f) => f.key)]);
+    const saved = event?.participantsListColumns ?? [];
+    return (saved.some((k) => k.startsWith("@")) ? saved : [...OWN_COLUMNS, ...saved]).filter((k) => eligible.has(k));
   }, [dynamicListFields, event]);
+  const activeColumns = useMemo(() => shownKeys.map((k) => dynamicListFields.find((f) => f.key === k)).filter((f): f is ParticipantFieldDef => !!f), [dynamicListFields, shownKeys]);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkRunning, setBulkRunning] = useState(false);
@@ -398,10 +415,10 @@ export default function EventParticipantsPage({
         >
           {t("participantsPage.importButton")}
         </a>
-        {dynamicListFields.length > 0 && (
+        {(
           <ColumnPicker
-            options={dynamicListFields.map((f) => ({ key: f.key, label: f.label }))}
-            shown={activeColumns.map((f) => f.key)}
+            options={[...OWN_COLUMNS.map((k) => ({ key: k, label: ownLabel(k) })), ...dynamicListFields.map((f) => ({ key: f.key, label: f.label }))]}
+            shown={shownKeys}
             labels={{
               button: t("participantsPage.columnsButton"),
               title: t("participantsPage.columnsPickerTitle"),
@@ -515,16 +532,14 @@ export default function EventParticipantsPage({
                 <th className="p-2">
                   <input type="checkbox" checked={allVisibleSelected} onChange={toggleSelectAll} />
                 </th>
-                <th className="p-2 text-[12px] font-medium text-ink-secondary">{table.header("lastName", t("participantsPage.lastNameLabel"))}</th>
-                <th className="p-2 text-[12px] font-medium text-ink-secondary">{table.header("firstName", t("participantsPage.firstNameLabel"))}</th>
-                <th className="p-2 text-[12px] font-medium text-ink-secondary">{table.header("group", t("participantsPage.colGroup"))}</th>
-                <th className="p-2 text-[12px] font-medium text-ink-secondary">{table.header("age", t("participantsPage.colAge"))}</th>
-                <th className="p-2 text-[12px] font-medium text-ink-secondary">{table.header("registration", t("participantsPage.colRegistration"))}</th>
-                <th className="p-2 text-[12px] font-medium text-ink-secondary">{table.header("documents", t("participantsPage.colDocuments"))}</th>
-                <th className="p-2 text-[12px] font-medium text-ink-secondary">{table.header("email", t("participantsPage.contactEmailLabel"))}</th>
-                {activeColumns.map((f) => (
-                  <th key={f.id} className="p-2 text-[12px] font-medium text-ink-secondary">{table.header(`f:${f.key}`, f.label)}{isCalculatedField(f) && <CalcMark info={calcSource(f, fields)} t={t} />}<FieldInfo eventId={id} fieldKey={f.key} /></th>
-                ))}
+                {shownKeys.map((k) => {
+                  const f = activeColumns.find((x) => x.key === k);
+                  return f ? (
+                    <th key={k} className="p-2 text-[12px] font-medium text-ink-secondary">{table.header(`f:${f.key}`, f.label)}{isCalculatedField(f) && <CalcMark info={calcSource(f, fields)} t={t} />}<FieldInfo eventId={id} fieldKey={f.key} /></th>
+                  ) : (
+                    <th key={k} className="p-2 text-[12px] font-medium text-ink-secondary">{table.header(OWN_FILTER[k], ownLabel(k))}</th>
+                  );
+                })}
                 <th className="p-2"></th>
               </tr>
             </thead>
@@ -537,30 +552,29 @@ export default function EventParticipantsPage({
                     <td className="p-2" onClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggleSelect(p.id)} />
                     </td>
-                    {/* Not split yet (firstName/lastName both null) -- fall back to the whole
-                        stored name in the surname cell rather than showing nothing. */}
-                    <td className="p-2 text-[14px] font-medium text-ink">{p.lastName || (p.firstName ? "—" : p.name)}</td>
-                    <td className="p-2 text-[14px] text-ink">{p.firstName || "—"}</td>
-                    <td className="p-2 text-[14px] text-ink-secondary">{p.groupName || "—"}</td>
-                    <td className="p-2 text-[14px] text-ink-secondary">{age !== null ? age : "—"}</td>
-                    <td className="p-2 text-[13px]">
-                      {statusButton(p)}
-                      {leftBadge(p)}
-                      {priceChanged(p) && (
-                        <span className="ml-1 block whitespace-nowrap text-[11.5px] text-amber-700">
-                          {t("priceRules.changedAfterSend", { old: String(p.computed.priceSent), new: String(p.computed.price ?? "—") })}
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-2 text-[13px] text-ink-secondary">
-                      {p.documentsTotal > 0 ? `${p.documentsReceived}/${p.documentsTotal}` : "—"}
-                    </td>
-                    <td className="whitespace-nowrap p-2 text-[13px] text-ink-secondary">{p.computed.contact_email || "—"}</td>
-                    {activeColumns.map((f) => (
-                      <td key={f.id} className="p-2 text-[14px] text-ink-secondary">
-                        {resolveDynamicValue(f, p)}
-                      </td>
-                    ))}
+                    {shownKeys.map((k) => {
+                      const f = activeColumns.find((x) => x.key === k);
+                      if (f) return <td key={k} className="p-2 text-[14px] text-ink-secondary">{resolveDynamicValue(f, p)}</td>;
+                      // Not split yet (firstName/lastName both null) -- the whole stored name in the surname cell.
+                      if (k === "@lastName") return <td key={k} className="p-2 text-[14px] font-medium text-ink">{p.lastName || (p.firstName ? "—" : p.name)}</td>;
+                      if (k === "@firstName") return <td key={k} className="p-2 text-[14px] text-ink">{p.firstName || "—"}</td>;
+                      if (k === "@group") return <td key={k} className="p-2 text-[14px] text-ink-secondary">{p.groupName || "—"}</td>;
+                      if (k === "@age") return <td key={k} className="p-2 text-[14px] text-ink-secondary">{age !== null ? age : "—"}</td>;
+                      if (k === "@registration")
+                        return (
+                          <td key={k} className="p-2 text-[13px]">
+                            {statusButton(p)}
+                            {leftBadge(p)}
+                            {priceChanged(p) && (
+                              <span className="ml-1 block whitespace-nowrap text-[11.5px] text-amber-700">
+                                {t("priceRules.changedAfterSend", { old: String(p.computed.priceSent), new: String(p.computed.price ?? "—") })}
+                              </span>
+                            )}
+                          </td>
+                        );
+                      if (k === "@documents") return <td key={k} className="p-2 text-[13px] text-ink-secondary">{p.documentsTotal > 0 ? `${p.documentsReceived}/${p.documentsTotal}` : "—"}</td>;
+                      return <td key={k} className="whitespace-nowrap p-2 text-[13px] text-ink-secondary">{p.computed.contact_email || "—"}</td>;
+                    })}
                     <td className="whitespace-nowrap p-2 text-right text-ink-secondary">›</td>
                   </tr>
                 );

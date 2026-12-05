@@ -46,7 +46,8 @@ export async function GET(
   // Composite fields are computed, not stored -- added so they work as columns.
   // Composite and calculated fields aren't stored -- computed for the columns (not the QR image).
   // 2026-11-29: calculated fields too (they were always empty here).
-  const composites = mailListFields.filter((f) => f.fieldType === "composite" || f.fieldType === "calculated" || (f.kind === "computed" && f.fieldType !== "image"));
+  // 2026-12-05: fixed and guardian fields too (this list has no guardian row of its own).
+  const composites = mailListFields.filter((f) => f.fieldType === "composite" || f.fieldType === "calculated" || f.kind === "builtin" || f.kind === "guardian" || (f.kind === "computed" && f.fieldType !== "image"));
 
   const participants = await prisma.participant.findMany({
     where: { eventId, active: true },
@@ -65,6 +66,7 @@ export async function GET(
       groupName: true,
       childId: true,
       isAdult: true,
+      portalNote: true,
       priceCategory: true,
       createdAt: true,
     },

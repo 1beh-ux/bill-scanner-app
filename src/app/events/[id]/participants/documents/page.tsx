@@ -1,5 +1,6 @@
 "use client";
 
+import { isOptionalColumn } from "@/lib/participant-columns";
 import FieldInfo from "@/components/fields/FieldInfo";
 import { useEffect, useMemo, useState, use } from "react";
 import { useTranslations } from "@/lib/i18n";
@@ -80,7 +81,7 @@ export default function MailParticipantsPage({
 
   // Saved order, limited to fields still on offer; nothing saved = all of them.
   // The participant list's fields (custom and calculated, "Seznam" or "Přehled dokumentů"), not the QR image.
-  const offeredColumns = useMemo(() => fields.filter((f) => (f.kind === "custom" || f.kind === "computed") && f.key !== "Email" && f.fieldType !== "image" && (f.surfaces.includes("list") || f.surfaces.includes("mail_list"))), [fields]);
+  const offeredColumns = useMemo(() => fields.filter((f) => isOptionalColumn(f) && (f.surfaces.includes("list") || f.surfaces.includes("mail_list"))), [fields]);
   const extraColumns = useMemo(() => {
     const offered = offeredColumns;
     const saved = (event?.documentsListColumns ?? []).filter((k) => offered.some((f) => f.key === k));
