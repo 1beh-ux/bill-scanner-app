@@ -393,6 +393,10 @@ export async function sendBulkParticipantEmail(opts: {
     const subject = substituteVariables(text.subject, vars);
     const body = substituteVariables(text.body, vars);
 
+// One e-mail for all of a participant's receiving guardians (2026-12-05): all in To as equal
+    // addressees, so everybody sees who else got it (CC stays for the oddíl copies). Each guardian's log row still says sent / failed (the same result).
+    const toAll = [...new Set((sendEmail ? participant.guardians : []).map((g) => g.email.trim().toLowerCase()))];
+    let groupSend: Promise<void> | null = null;
     for (const guardian of sendEmail ? participant.guardians : []) {
       if (!senderEmail) {
         await prisma.parentEmailLog.create({
@@ -417,8 +421,8 @@ export async function sendBulkParticipantEmail(opts: {
       }
 
       try {
-        await sendEmailWithOptionalAttachment({
-          to: guardian.email,
+        groupSend ??= sendEmailWithOptionalAttachment({
+          to: toAll.join(", "),
           fromName: sender.name,
           senderEmail,
           subject,
@@ -426,6 +430,7 @@ export async function sendBulkParticipantEmail(opts: {
           attachments,
           inline,
         });
+        await groupSend;
         await prisma.parentEmailLog.create({
           data: { participantId, guardianId: guardian.id, purposeKey: opts.purposeKey, status: "sent", sentByUserId: opts.sentByUserId, subject },
         });

@@ -149,11 +149,15 @@ export async function sendPortalLinks(opts: { childIds: string[]; subject: strin
     const v = vars(target, link, opts.user, senderEmail);
     const subject = substituteVariables(opts.subject, v);
     const body = substituteVariables(opts.body, v);
+// One e-mail for all of a participant's receiving guardians (2026-12-05): all in To as equal
+    // addressees, so everybody sees who else got it (CC stays for the oddíl copies). Each guardian's log row still says sent / failed (the same result).
+    let groupSend: Promise<void> | null = null;
     for (const email of target.emails) {
       const log = { email, purposeKey: opts.purposeKey ?? PORTAL_LINK_PURPOSE_KEY, sentByUserId: opts.user.id, subject };
       const childIds = target.logChildIds(email);
       try {
-        await sendEmailWithOptionalAttachment({ to: email, fromName: sender.name, senderEmail, subject, body, attachments });
+        groupSend ??= sendEmailWithOptionalAttachment({ to: target.emails.join(", "), fromName: sender.name, senderEmail, subject, body, attachments });
+        await groupSend;
         await prisma.childEmailLog.createMany({ data: childIds.map((childId) => ({ ...log, childId, status: "sent" as const })) });
         sent++;
       } catch (err) {

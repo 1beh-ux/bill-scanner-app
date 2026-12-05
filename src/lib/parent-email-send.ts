@@ -135,6 +135,9 @@ export async function sendSummaryToGuardians(
   }
 
   const results: GuardianSendResult[] = [];
+  // One e-mail for all receiving guardians, all in To (2026-12-05); each guardian's log row has the same result.
+  const toAll = [...new Set(participant.guardians.map((g) => g.email.trim().toLowerCase()))];
+  let groupSend: Promise<void> | null = null;
   for (const guardian of participant.guardians) {
     if (!pdf) {
       await prisma.parentEmailLog.create({
@@ -153,14 +156,15 @@ export async function sendSummaryToGuardians(
     }
 
     try {
-      await sendEmailWithOptionalAttachment({
-        to: guardian.email,
+      groupSend ??= sendEmailWithOptionalAttachment({
+        to: toAll.join(", "),
         fromName: sender.name,
         senderEmail,
         subject,
         body,
         attachments: [{ buffer: pdf.buffer, filename: pdf.filename, mimeType: "application/pdf" }, ...docs.attachments, ...files],
       });
+      await groupSend;
       await prisma.parentEmailLog.create({
         data: {
           participantId,
