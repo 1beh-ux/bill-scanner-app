@@ -9,7 +9,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   const { id: eventId } = await params;
-  const denied = await requireAnyModuleAccess(user, eventId, ["participants", "health", "mail"]);
+  const denied = await requireAnyModuleAccess(user, eventId, ["participants", "health", "mail", "tickets"]);
   if (denied) return denied;
   const [own, rules, sent] = await Promise.all([
     prisma.eventEmailTemplate.findMany({ where: { eventId }, select: { purposeKey: true } }),

@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from "react";
 import EmailTemplateAdmin from "@/components/health/EmailTemplateAdmin";
+import TemplateMenu from "@/components/email/TemplateMenu";
 import { CHECK_INTERVALS_MIN } from "@/lib/bank/check-schedule";
 import { MAX_PER_ORDER_LIMIT, TICKET_TEXT_KEYS, TICKET_TEXT_MAX, orderVs, type TicketSettings as Settings, type TicketType } from "@/lib/tickets";
-import { TICKET_CANCEL_PURPOSE_KEY, TICKET_DOCUMENT_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
+import { TICKET_DOCUMENT_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
 
 // Nastavení akce -> Vstupenky (public events, docs/public-event-tickets-spec.md): price types with
-// limits, order limits, VS, sales end, payment account + Fio check, the portal, the door link and
-// the four templates (three e-mails + the ticket page itself).
+// limits, order limits, VS, sales end, payment account + Fio check, the portal, the door link.
+// 2026-12-18: a sub-menu (one part at a time, like Pošta); the public form's texts are under Veřejná stránka
+// (TicketTextsSettings) and the e-mails + the ticket itself under Pošta (TicketMailItems).
+// part: which of them this instance shows (one component, one loaded state).
 type T = (key: string, vars?: Record<string, string>) => string;
 type View = {
   types: TicketType[];
@@ -36,7 +39,7 @@ const label = "text-[13px] text-ink-secondary";
 const norm = (s: string) => s.replace(/\s/g, "");
 const num = (s: string) => (s.trim() === "" ? null : Number(s));
 
-export default function TicketSettings({ eventId, isAdmin, t }: { eventId: string; isAdmin: boolean; t: T }) {
+export default function TicketSettings({ eventId, isAdmin, t, part = "settings" }: { eventId: string; isAdmin: boolean; t: T; part?: "settings" | "texts" | "ticket" }) {
   const [view, setView] = useState<View | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [form, setForm] = useState({ maxPerOrder: "10", totalCapacity: "", vsPrefix: "", registrationDeadline: "", location: "", portalInfo: "", accountNumber: "", bankCode: "", bankCheckEnabled: false, bankAccountId: "", portalOpen: false, bankCheckIntervalMin: 30 });
@@ -122,196 +125,67 @@ export default function TicketSettings({ eventId, isAdmin, t }: { eventId: strin
     window.open(URL.createObjectURL(await res.blob()), "_blank");
   }
 
-  if (!view) return <p className="text-[13px] text-ink-secondary">{t("common.loading")}</p>;
-
-  return (
-    <div className="flex max-w-3xl flex-col gap-8">
-      {!(view.ready?.sender ?? !!view.senderEmail) && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{t("ticketSettings.noSender")}</p>}
-      {view.ready && !view.ready.account && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{t("ticketSettings.noAccount")}</p>}
-
-      <form onSubmit={save} className="flex flex-col gap-6">
-        <section>
-          <h3 className={h3}>{t("ticketSettings.typesTitle")}</h3>
-          <p className="mb-2 text-[12px] text-ink-secondary">{t("ticketSettings.typesHint")}</p>
-          <div className="flex flex-col gap-2">
-            {rows.map((r, i) => (
-              <div key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
-                <label className={label}>
-                  {i === 0 && t("ticketSettings.typeLabel")}
-                  <input value={r.label} onChange={(e) => setRows((p) => p.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} disabled={!isAdmin} className={inputClass + " mt-1"} />
-                </label>
-                <label className={label}>
-                  {i === 0 && t("ticketSettings.typePrice")}
-                  <input type="number" min={0} value={r.priceCzk} onChange={(e) => setRows((p) => p.map((x, j) => (j === i ? { ...x, priceCzk: e.target.value } : x)))} disabled={!isAdmin} className={inputClass + " mt-1"} />
-                </label>
-                <label className={label}>
-                  {i === 0 && t("ticketSettings.typeCapacity")}
-                  <input type="number" min={1} value={r.capacity} placeholder={t("ticketSettings.unlimited")} onChange={(e) => setRows((p) => p.map((x, j) => (j === i ? { ...x, capacity: e.target.value } : x)))} disabled={!isAdmin} className={inputClass + " mt-1"} />
-                </label>
-                <button type="button" onClick={() => setRows((p) => p.filter((_, j) => j !== i))} disabled={!isAdmin || rows.length === 1} className={btn + " mb-0.5"} aria-label={t("ticketSettings.removeType")}>
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-          {isAdmin && (
-            <button type="button" onClick={() => setRows((p) => [...p, { key: "", label: "", priceCzk: "", capacity: "" }])} className={btn + " mt-2"}>
-              {t("ticketSettings.addType")}
-            </button>
-          )}
-        </section>
-
-        <section className="grid gap-3 sm:grid-cols-3">
-          <label className={label}>
-            {t("ticketSettings.maxPerOrder")}
-            <input type="number" min={1} max={MAX_PER_ORDER_LIMIT} value={form.maxPerOrder} onChange={(e) => set({ maxPerOrder: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
-          </label>
-          <label className={label}>
-            {t("ticketSettings.totalCapacity")}
-            <input type="number" min={1} value={form.totalCapacity} placeholder={t("ticketSettings.unlimited")} onChange={(e) => set({ totalCapacity: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
-          </label>
-          <label className={label}>
-            {t("ticketSettings.salesEnd")}
-            <input type="date" value={form.registrationDeadline} onChange={(e) => set({ registrationDeadline: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
-          </label>
-          <label className={label + " sm:col-span-3"}>
-            {t("ticketSettings.location")}
-            <input value={form.location} onChange={(e) => set({ location: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
-          </label>
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <h3 className={h3}>{t("ticketSettings.paymentTitle")}</h3>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className={label + " sm:col-span-2"}>
-              {t("feeSettings.bankAccountLabel")}
-              <input value={form.accountNumber} onChange={(e) => set({ accountNumber: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
-            </label>
-            <label className={label}>
-              {t("feeSettings.bankCodeLabel")}
-              <input value={form.bankCode} onChange={(e) => set({ bankCode: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
-            </label>
-            <label className={label}>
-              {t("ticketSettings.vsPrefix")}
-              <input value={form.vsPrefix} onChange={(e) => set({ vsPrefix: e.target.value.replace(/\D/g, "").slice(0, 6) })} disabled={!isAdmin} className={inputClass + " mt-1"} />
-            </label>
-            <p className="self-end pb-2 text-[12px] text-ink-secondary sm:col-span-2">{t("ticketSettings.vsPreview", { a: orderVs(form.vsPrefix || "0", 1), b: orderVs(form.vsPrefix || "0", 2) })}</p>
-          </div>
-          <label className="flex items-center gap-2 text-[14px] text-ink">
-            <input type="checkbox" checked={form.bankCheckEnabled} onChange={(e) => set({ bankCheckEnabled: e.target.checked })} disabled={!isAdmin || !matching.length} className="h-4 w-4 accent-ember" />
-            {t("ticketSettings.bankCheck")}
-          </label>
-          {matching.length > 0 ? (
-            form.bankCheckEnabled && (
-              <select value={form.bankAccountId} onChange={(e) => set({ bankAccountId: e.target.value })} disabled={!isAdmin} className={inputClass}>
-                <option value="">{t("bankCheck.pickAccount")}</option>
-                {matching.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.label} ({a.accountNumber ?? `…${a.last4}`}/{a.bankCode})
-                  </option>
-                ))}
-              </select>
-            )
-          ) : (
-            <span className="text-[12px] text-ink-secondary">{t("bankCheck.noMatchingAccount")}</span>
-          )}
-          {form.bankCheckEnabled && (
-            <label className={label}>
-              {t("ticketSettings.bankCheckInterval")}
-              <select value={form.bankCheckIntervalMin} onChange={(e) => set({ bankCheckIntervalMin: Number(e.target.value) })} disabled={!isAdmin} className={inputClass + " mt-1"}>
-                {CHECK_INTERVALS_MIN.map((m) => (
-                  <option key={m} value={m}>{t("ticketSettings.everyMinutes", { n: String(m) })}</option>
-                ))}
-              </select>
-              <span className="mt-1 block text-[11.5px]">{t("ticketSettings.bankCheckIntervalHint")}</span>
-            </label>
-          )}
-          <p className="text-[12px] text-ink-secondary">{t("ticketSettings.bankCheckHint")}</p>
-        </section>
-
-        <section className="flex flex-col gap-2">
-          <h3 className={h3}>{t("ticketSettings.portalTitle")}</h3>
-          <label className="flex items-center gap-2 text-[14px] text-ink">
-            <input type="checkbox" checked={form.portalOpen} onChange={(e) => set({ portalOpen: e.target.checked })} disabled={!isAdmin} className="h-4 w-4 accent-ember" />
-            {t("ticketSettings.portalOpen")}
-          </label>
-          <label className={label}>
-            {t("ticketSettings.portalInfo")}
-            <textarea rows={3} value={form.portalInfo} onChange={(e) => set({ portalInfo: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
-          </label>
-          <p className="text-[12px] text-ink-secondary">{t("ticketSettings.publicPageHint")}</p>
-        </section>
-
-        {isAdmin && (
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" disabled={saving} className={btnPrimary}>
-              {t("common.save")}
-            </button>
-            {message && <span className={"text-[13px] " + (message.ok ? "text-pine" : "text-red-600")}>{message.text}</span>}
-          </div>
-        )}
-      </form>
-
-      <section className="flex flex-col gap-2">
-        <h3 className={h3}>{t("ticketSettings.scanTitle")}</h3>
-        <p className="text-[12px] text-ink-secondary">{t("ticketSettings.scanHint")}</p>
-        {view.scanLink ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="break-all rounded bg-paper-2 px-2 py-1 text-[12px]">{view.scanLink}</code>
-            <button type="button" className={btn} onClick={() => navigator.clipboard?.writeText(view.scanLink!).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {})}>
-              {copied ? t("ticketSettings.copied") : t("ticketSettings.copy")}
-            </button>
-            {isAdmin && (
-              <>
-                <button type="button" className={btn} disabled={saving} onClick={() => patch({ scanLink: "new" })}>{t("ticketSettings.scanNew")}</button>
-                <button type="button" className={btn} disabled={saving} onClick={() => patch({ scanLink: "revoke" })}>{t("ticketSettings.scanRevoke")}</button>
-              </>
-            )}
-          </div>
-        ) : (
-          isAdmin && <button type="button" className={btn + " self-start"} disabled={saving} onClick={() => patch({ scanLink: "new" })}>{t("ticketSettings.scanCreate")}</button>
-        )}
-      </section>
-
-      {/* The public form's own wording: empty = the default text (shown grey). */}
-      <section className="flex max-w-2xl flex-col gap-3">
-        <h3 className={h3}>{t("ticketSettings.textsTitle")}</h3>
-        <p className="-mt-1 text-[12px] text-ink-secondary">{t("ticketSettings.textsHint")}</p>
-        <label className="flex items-center gap-2 text-[14px] text-ink">
-          <input type="checkbox" checked={showLeft} onChange={(e) => setShowLeft(e.target.checked)} disabled={!isAdmin} className="h-4 w-4 accent-ember" />
-          {t("ticketSettings.showLeft")}
-        </label>
-        {TICKET_TEXT_KEYS.map((k, i) => {
-          const long = ["payHint", "emailHint", "checkHint", "paidNow", "doneFree", "soldOut", "notReady"].includes(k);
-          const props = {
-            value: texts[k] ?? "",
-            onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setTexts((x) => ({ ...x, [k]: e.target.value })),
-            placeholder: t(`ticketForm.${k}`),
-            maxLength: TICKET_TEXT_MAX,
-            disabled: !isAdmin,
-            className: inputClass,
-          };
-          return (
-            <div key={k}>
-              {i === TICKET_TEXT_KEYS.indexOf("doneTitle") && <p className="mb-2 mt-2 text-[13px] font-semibold text-ink">{t("ticketSettings.textsAfter")}</p>}
-              {long ? <textarea rows={2} {...props} /> : <input {...props} />}
-              {/* The default stays readable while typing (the placeholder disappears). */}
-              <p className="mt-0.5 text-[11.5px] text-ink-secondary">{t("ticketSettings.textDefault", { text: t(`ticketForm.${k}`) })}</p>
-            </div>
-          );
-        })}
-        {isAdmin && (
-          <button type="button" onClick={() => patch({ texts, showLeft })} disabled={saving} className={btnPrimary + " self-start"}>
+  // Each part saves the whole form (all parts share one state), its own Save button under it.
+  const panel = (inner: React.ReactNode) => (
+    <form onSubmit={save} className="flex max-w-3xl flex-col gap-6">
+      {inner}
+      {isAdmin && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" disabled={saving} className={btnPrimary}>
             {t("common.save")}
           </button>
-        )}
-      </section>
+          {message && <span className={"text-[13px] " + (message.ok ? "text-pine" : "text-red-600")}>{message.text}</span>}
+        </div>
+      )}
+    </form>
+  );
 
-      <section className="flex flex-col gap-6">
-        <h3 className={h3}>{t("ticketSettings.templatesTitle")}</h3>
-        <EmailTemplateAdmin scope="event" eventId={eventId} purposeKey={TICKET_ORDER_PURPOSE_KEY} label={t("ticketSettings.tplOrder")} />
-        <EmailTemplateAdmin scope="event" eventId={eventId} purposeKey={TICKET_SEND_PURPOSE_KEY} label={t("ticketSettings.tplSend")} />
-        <EmailTemplateAdmin scope="event" eventId={eventId} purposeKey={TICKET_CANCEL_PURPOSE_KEY} label={t("ticketSettings.tplCancel")} />
+  if (!view) return <p className="text-[13px] text-ink-secondary">{t("common.loading")}</p>;
+
+  if (part === "texts")
+    return (
+      <div className="flex max-w-3xl flex-col gap-3">
+        {/* The public form's own wording: empty = the default text (shown grey). */}
+        <section className="flex max-w-2xl flex-col gap-3">
+          <h3 className={h3}>{t("ticketSettings.textsTitle")}</h3>
+          <p className="-mt-1 text-[12px] text-ink-secondary">{t("ticketSettings.textsHint")}</p>
+          <label className="flex items-center gap-2 text-[14px] text-ink">
+            <input type="checkbox" checked={showLeft} onChange={(e) => setShowLeft(e.target.checked)} disabled={!isAdmin} className="h-4 w-4 accent-ember" />
+            {t("ticketSettings.showLeft")}
+          </label>
+          {TICKET_TEXT_KEYS.map((k, i) => {
+            const long = ["payHint", "emailHint", "checkHint", "paidNow", "doneFree", "soldOut", "notReady"].includes(k);
+            const props = {
+              value: texts[k] ?? "",
+              onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setTexts((x) => ({ ...x, [k]: e.target.value })),
+              placeholder: t(`ticketForm.${k}`),
+              maxLength: TICKET_TEXT_MAX,
+              disabled: !isAdmin,
+              className: inputClass,
+            };
+            return (
+              <div key={k}>
+                {i === TICKET_TEXT_KEYS.indexOf("doneTitle") && <p className="mb-2 mt-2 text-[13px] font-semibold text-ink">{t("ticketSettings.textsAfter")}</p>}
+                {long ? <textarea rows={2} {...props} /> : <input {...props} />}
+                {/* The default stays readable while typing (the placeholder disappears). */}
+                <p className="mt-0.5 text-[11.5px] text-ink-secondary">{t("ticketSettings.textDefault", { text: t(`ticketForm.${k}`) })}</p>
+              </div>
+            );
+          })}
+          {isAdmin && (
+            <button type="button" onClick={() => patch({ texts, showLeft })} disabled={saving} className={btnPrimary + " self-start"}>
+              {t("common.save")}
+            </button>
+          )}
+        </section>
+        {message && <span className={"text-[13px] " + (message.ok ? "text-pine" : "text-red-600")}>{message.text}</span>}
+      </div>
+    );
+
+  if (part === "ticket")
+    return (
+      <div className="flex max-w-3xl flex-col gap-2">
+        <h3 className={h3}>{t("ticketSettings.tplTicket")}</h3>
         <div>
           <p className="mb-2 text-[12px] text-ink-secondary">{t("ticketSettings.tplTicketHint")}</p>
           {/* Google Doc template (logo, fonts, design) wins over the text one when set. */}
@@ -332,7 +206,165 @@ export default function TicketSettings({ eventId, isAdmin, t }: { eventId: strin
             {t("ticketSettings.previewPdf")}
           </button>
         </div>
+        {message && <span className={"text-[13px] " + (message.ok ? "text-pine" : "text-red-600")}>{message.text}</span>}
+      </div>
+    );
+
+  // The parts of the sub-menu.
+  const typesPart = (
+    <>
+      <section>
+        <h3 className={h3}>{t("ticketSettings.typesTitle")}</h3>
+        <p className="mb-2 text-[12px] text-ink-secondary">{t("ticketSettings.typesHint")}</p>
+        <div className="flex flex-col gap-2">
+          {rows.map((r, i) => (
+            <div key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
+              <label className={label}>
+                {i === 0 && t("ticketSettings.typeLabel")}
+                <input value={r.label} onChange={(e) => setRows((p) => p.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} disabled={!isAdmin} className={inputClass + " mt-1"} />
+              </label>
+              <label className={label}>
+                {i === 0 && t("ticketSettings.typePrice")}
+                <input type="number" min={0} value={r.priceCzk} onChange={(e) => setRows((p) => p.map((x, j) => (j === i ? { ...x, priceCzk: e.target.value } : x)))} disabled={!isAdmin} className={inputClass + " mt-1"} />
+              </label>
+              <label className={label}>
+                {i === 0 && t("ticketSettings.typeCapacity")}
+                <input type="number" min={1} value={r.capacity} placeholder={t("ticketSettings.unlimited")} onChange={(e) => setRows((p) => p.map((x, j) => (j === i ? { ...x, capacity: e.target.value } : x)))} disabled={!isAdmin} className={inputClass + " mt-1"} />
+              </label>
+              <button type="button" onClick={() => setRows((p) => p.filter((_, j) => j !== i))} disabled={!isAdmin || rows.length === 1} className={btn + " mb-0.5"} aria-label={t("ticketSettings.removeType")}>
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+        {isAdmin && (
+          <button type="button" onClick={() => setRows((p) => [...p, { key: "", label: "", priceCzk: "", capacity: "" }])} className={btn + " mt-2"}>
+            {t("ticketSettings.addType")}
+          </button>
+        )}
       </section>
+
+      <section className="grid gap-3 sm:grid-cols-3">
+        <label className={label}>
+          {t("ticketSettings.maxPerOrder")}
+          <input type="number" min={1} max={MAX_PER_ORDER_LIMIT} value={form.maxPerOrder} onChange={(e) => set({ maxPerOrder: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
+        </label>
+        <label className={label}>
+          {t("ticketSettings.totalCapacity")}
+          <input type="number" min={1} value={form.totalCapacity} placeholder={t("ticketSettings.unlimited")} onChange={(e) => set({ totalCapacity: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
+        </label>
+        <label className={label}>
+          {t("ticketSettings.salesEnd")}
+          <input type="date" value={form.registrationDeadline} onChange={(e) => set({ registrationDeadline: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
+        </label>
+        <label className={label + " sm:col-span-3"}>
+          {t("ticketSettings.location")}
+          <input value={form.location} onChange={(e) => set({ location: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
+        </label>
+      </section>
+    </>
+  );
+  const payPart = (
+    <section className="flex flex-col gap-3">
+      <h3 className={h3}>{t("ticketSettings.paymentTitle")}</h3>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className={label + " sm:col-span-2"}>
+          {t("feeSettings.bankAccountLabel")}
+          <input value={form.accountNumber} onChange={(e) => set({ accountNumber: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
+        </label>
+        <label className={label}>
+          {t("feeSettings.bankCodeLabel")}
+          <input value={form.bankCode} onChange={(e) => set({ bankCode: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
+        </label>
+        <label className={label}>
+          {t("ticketSettings.vsPrefix")}
+          <input value={form.vsPrefix} onChange={(e) => set({ vsPrefix: e.target.value.replace(/\D/g, "").slice(0, 6) })} disabled={!isAdmin} className={inputClass + " mt-1"} />
+        </label>
+        <p className="self-end pb-2 text-[12px] text-ink-secondary sm:col-span-2">{t("ticketSettings.vsPreview", { a: orderVs(form.vsPrefix || "0", 1), b: orderVs(form.vsPrefix || "0", 2) })}</p>
+      </div>
+      <label className="flex items-center gap-2 text-[14px] text-ink">
+        <input type="checkbox" checked={form.bankCheckEnabled} onChange={(e) => set({ bankCheckEnabled: e.target.checked })} disabled={!isAdmin || !matching.length} className="h-4 w-4 accent-ember" />
+        {t("ticketSettings.bankCheck")}
+      </label>
+      {matching.length > 0 ? (
+        form.bankCheckEnabled && (
+          <select value={form.bankAccountId} onChange={(e) => set({ bankAccountId: e.target.value })} disabled={!isAdmin} className={inputClass}>
+            <option value="">{t("bankCheck.pickAccount")}</option>
+            {matching.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.label} ({a.accountNumber ?? `…${a.last4}`}/{a.bankCode})
+              </option>
+            ))}
+          </select>
+        )
+      ) : (
+        <span className="text-[12px] text-ink-secondary">{t("bankCheck.noMatchingAccount")}</span>
+      )}
+      {form.bankCheckEnabled && (
+        <label className={label}>
+          {t("ticketSettings.bankCheckInterval")}
+          <select value={form.bankCheckIntervalMin} onChange={(e) => set({ bankCheckIntervalMin: Number(e.target.value) })} disabled={!isAdmin} className={inputClass + " mt-1"}>
+            {CHECK_INTERVALS_MIN.map((m) => (
+              <option key={m} value={m}>{t("ticketSettings.everyMinutes", { n: String(m) })}</option>
+            ))}
+          </select>
+          <span className="mt-1 block text-[11.5px]">{t("ticketSettings.bankCheckIntervalHint")}</span>
+        </label>
+      )}
+      <p className="text-[12px] text-ink-secondary">{t("ticketSettings.bankCheckHint")}</p>
+    </section>
+  );
+  const portalPart = (
+    <section className="flex flex-col gap-2">
+      <h3 className={h3}>{t("ticketSettings.portalTitle")}</h3>
+      <label className="flex items-center gap-2 text-[14px] text-ink">
+        <input type="checkbox" checked={form.portalOpen} onChange={(e) => set({ portalOpen: e.target.checked })} disabled={!isAdmin} className="h-4 w-4 accent-ember" />
+        {t("ticketSettings.portalOpen")}
+      </label>
+      <label className={label}>
+        {t("ticketSettings.portalInfo")}
+        <textarea rows={3} value={form.portalInfo} onChange={(e) => set({ portalInfo: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
+      </label>
+      <p className="text-[12px] text-ink-secondary">{t("ticketSettings.publicPageHint")}</p>
+    </section>
+  );
+  const scanPart = (
+    <section className="flex flex-col gap-2">
+      <h3 className={h3}>{t("ticketSettings.scanTitle")}</h3>
+      <p className="text-[12px] text-ink-secondary">{t("ticketSettings.scanHint")}</p>
+      {view.scanLink ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="break-all rounded bg-paper-2 px-2 py-1 text-[12px]">{view.scanLink}</code>
+          <button type="button" className={btn} onClick={() => navigator.clipboard?.writeText(view.scanLink!).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {})}>
+            {copied ? t("ticketSettings.copied") : t("ticketSettings.copy")}
+          </button>
+          {isAdmin && (
+            <>
+              <button type="button" className={btn} disabled={saving} onClick={() => patch({ scanLink: "new" })}>{t("ticketSettings.scanNew")}</button>
+              <button type="button" className={btn} disabled={saving} onClick={() => patch({ scanLink: "revoke" })}>{t("ticketSettings.scanRevoke")}</button>
+            </>
+          )}
+        </div>
+      ) : (
+        isAdmin && <button type="button" className={btn + " self-start"} disabled={saving} onClick={() => patch({ scanLink: "new" })}>{t("ticketSettings.scanCreate")}</button>
+      )}
+    </section>
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      {!(view.ready?.sender ?? !!view.senderEmail) && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{t("ticketSettings.noSender")}</p>}
+      {view.ready && !view.ready.account && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{t("ticketSettings.noAccount")}</p>}
+
+      <TemplateMenu
+        groups={[{ id: "sale", label: t("ticketSettings.menuSale") }, { id: "door", label: t("ticketSettings.menuDoor") }]}
+        items={[
+          { id: "druhy", group: "sale", label: t("ticketSettings.typesTitle"), content: panel(typesPart) },
+          { id: "platba", group: "sale", label: t("ticketSettings.paymentTitle"), content: panel(payPart) },
+          { id: "portal", group: "sale", label: t("ticketSettings.portalTitle"), content: panel(portalPart) },
+          { id: "vchod", group: "door", label: t("ticketSettings.scanTitle"), content: scanPart },
+        ]}
+      />
     </div>
   );
 }

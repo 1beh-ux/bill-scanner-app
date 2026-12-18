@@ -31,6 +31,7 @@ import Link from "next/link";
 import { useConfirm } from "@/components/ConfirmDialog";
 import HelpLink from "@/components/HelpLink";
 import TicketSettings from "@/components/tickets/TicketSettings";
+import { TICKET_CANCEL_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
 import { grantableModules, moduleChanges, PEOPLE_PARTS, sendsMail } from "@/lib/module-kinds";
 
 type EventDetail = {
@@ -226,7 +227,7 @@ export default function EventDetailPage({
 
   useEffect(() => {
     if (tab === "zdravi" && !moduleAccess.health) setTab("akce");
-    if (tab === "posta" && !roster) setTab("akce");
+    if (tab === "posta" && !roster && !moduleAccess.tickets) setTab("akce");
     if (tab === "dokumenty" && !roster) setTab("akce");
     if (tab === "planovani" && !moduleAccess.planning) setTab("akce");
     if (tab === "kuchyne" && !moduleAccess.kitchen) setTab("akce");
@@ -359,6 +360,8 @@ export default function EventDetailPage({
   const totalBudget = categories.reduce((sum, c) => sum + parseFloat(c.budgetAmount || "0"), 0);
 
   const isPublicEvent = event.kind === "public_event";
+  // A public event selling tickets: its e-mails and the ticket live in Pošta too (2026-12-18).
+  const ticketsOn = isPublicEvent && !!moduleAccess.tickets;
   // Module packages (src/lib/module-kinds.ts): each switch brings its own tabs and checklist items.
   const on = Object.keys(moduleAccess).filter((k) => moduleAccess[k]);
   const bills = !!moduleAccess.bills;
@@ -422,7 +425,7 @@ export default function EventDetailPage({
     ...(bills ? [{ key: "uctenky" as Tab, labelKey: "eventSettings.tabUctenky", help: "kategorie-a-rozpocty" }] : []),
     ...(roster ? [{ key: "ucastnici" as Tab, labelKey: "eventSettings.tabParticipants", help: "nastaveni-ucastnici-posta" }] : []),
     ...(moduleAccess.health ? [{ key: "zdravi" as Tab, labelKey: "eventSettings.tabHealth", help: "nastaveni-zdravi" }] : []),
-    ...(roster ? [{ key: "posta" as Tab, labelKey: "eventSettings.tabMail", help: "nastaveni-ucastnici-posta" }] : []),
+    ...(roster || ticketsOn ? [{ key: "posta" as Tab, labelKey: "eventSettings.tabMail", help: "nastaveni-ucastnici-posta" }] : []),
     ...(roster ? [{ key: "dokumenty" as Tab, labelKey: "eventSettings.tabDocuments", help: "nastaveni-ucastnici-posta" }] : []),
     ...(moduleAccess.planning ? [{ key: "planovani" as Tab, labelKey: "eventSettings.tabPlanning" }] : []),
     // Osobní účtenky a platby (Vyúčtování): the Pokladník, where people pay, Fio, the texts with the links.
@@ -595,6 +598,8 @@ export default function EventDetailPage({
               {/* This event's own look of its page, over the organization's (Organizace -> Vzhled). */}
               {(isAdmin || moduleAccess.participants || moduleAccess.tickets) && <AppearanceEditor eventId={id} tickets={isPublicEvent} />}
               {(isAdmin || moduleAccess.participants || moduleAccess.tickets) && event.kind !== "public_event" && <PublicTextsEditor eventId={id} />}
+              {/* The ticket form's own texts (moved here from Vstupenky, 2026-12-18). */}
+              {isPublicEvent && moduleAccess.tickets && <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="texts" />}
             </div>
           )}
 
@@ -774,15 +779,35 @@ export default function EventDetailPage({
           )}
           {/* Mail (2026-11-29): a sub-menu by type, one template open at a time (src/components/email/TemplateMenu.tsx).
               The editors are unchanged: attachments, CC, "Různý text podle podmínky". */}
-          {tab === "posta" && roster && (
+          {tab === "posta" && (roster || ticketsOn) && (
             <TemplateMenu
               groups={[
+                { id: "tickets", label: t("emailMenu.groupTickets") },
                 { id: "auto", label: t("emailMenu.groupAuto") },
                 ...EMAIL_GROUP_ORDER.map((g) => ({ id: g, label: t(`emailMenu.group.${g}`) })),
                 { id: "custom", label: t("emailMenu.groupCustom") },
                 { id: "mailbox", label: t("emailMenu.groupMailbox") },
               ]}
               items={[
+                // Ticket sales (public events): the three order e-mails and the ticket itself (PDF), moved here from Vstupenky.
+                ...(ticketsOn
+                  ? [
+                      ...([
+                        [TICKET_ORDER_PURPOSE_KEY, "tplOrder"],
+                        [TICKET_SEND_PURPOSE_KEY, "tplSend"],
+                        [TICKET_CANCEL_PURPOSE_KEY, "tplCancel"],
+                      ] as const).map(([key, label]) => ({
+                        id: key,
+                        group: "tickets",
+                        label: t(`ticketSettings.${label}Short`),
+                        note: emailUsage?.own.includes(key) ? `● ${t("emailMenu.noteOwn")}` : undefined,
+                        tone: (emailUsage?.own.includes(key) ? "own" : undefined) as "own" | undefined,
+                        content: <EmailTemplateAdmin scope="event" eventId={id} purposeKey={key} label={t(`ticketSettings.${label}`)} />,
+                      })),
+                      { id: "vstupenka", group: "tickets", label: t("ticketSettings.tplTicketShort"), content: <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="ticket" /> },
+                    ]
+                  : []),
+                ...(!roster ? [] : [
                 { id: "automatizace", group: "auto", label: t("emailMenu.automation"), note: emailUsage ? String(emailUsage.rules.length || "") : undefined, content: <AutomationSettings eventId={id} t={t} /> },
                 ...EMAIL_KINDS.filter((k) => !k.noTemplate && (!event || kindForEvent(k, event))).map((k) => {
                   const own = !!emailUsage?.own.includes(k.purposeKey);
@@ -846,6 +871,7 @@ export default function EventDetailPage({
                       },
                     ]
                   : []),
+              ]),
               ]}
             />
           )}
