@@ -291,7 +291,7 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
         <p className="self-end pb-2 text-[12px] text-ink-secondary sm:col-span-2">{t("ticketSettings.vsPreview", { a: orderVs(form.vsPrefix || "0", 1), b: orderVs(form.vsPrefix || "0", 2) })}</p>
       </div>
       <label className="flex items-center gap-2 text-[14px] text-ink">
-        <input type="checkbox" checked={form.bankCheckEnabled} onChange={(e) => set({ bankCheckEnabled: e.target.checked })} disabled={!isAdmin || !matching.length} className="h-4 w-4 accent-ember" />
+        <input type="checkbox" checked={form.bankCheckEnabled} onChange={(e) => set({ bankCheckEnabled: e.target.checked })} disabled={!isAdmin || (!matching.length && !form.bankCheckEnabled)} className="h-4 w-4 accent-ember" />
         {t("ticketSettings.bankCheck")}
       </label>
       {matching.length > 0 ? (
