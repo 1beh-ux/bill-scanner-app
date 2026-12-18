@@ -483,6 +483,13 @@ async function main() {
     { key: "sheetExports.kind.people", cs: "Lidé (celá organizace)", en: "Lidé (the whole organization)" },
     { key: "sheetExports.group.years", cs: "Členské roky (sloupec za každý rok)", en: "Membership years (a column per year)" },
     { key: "sheetExports.group.person", cs: "Osoba", en: "Person" },
+    // Orders export (2026-12-18): ticket orders of a public event (src/lib/sheet-export.ts).
+    { key: "sheetExports.kind.orders", cs: "Objednávky vstupenek", en: "Ticket orders" },
+    { key: "sheetExports.group.orders", cs: "Objednávka", en: "Order" },
+    { key: "sheetExports.group.ticketTypes", cs: "Vstupenky podle druhu", en: "Tickets by type" },
+    { key: "automation.cond.order_new", cs: "nová objednávka", en: "new order" },
+    { key: "automation.cond.order_paid", cs: "objednávka zaplacena", en: "order paid" },
+    { key: "automation.cond.order_cancelled", cs: "objednávka zrušena nebo smazána", en: "order cancelled or deleted" },
     { key: "sheetExports.yearMode", cs: "Roky registrace", en: "Years of registration" },
     { key: "sheetExports.yearMode.columns", cs: "Každý rok vlastní sloupec (ANO)", en: "A column per year (ANO)" },
     { key: "sheetExports.yearMode.list", cs: "Jeden sloupec „2025, 2026, 2027“", en: "One column “2025, 2026, 2027”" },

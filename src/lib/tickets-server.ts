@@ -43,6 +43,9 @@ export function eventSaleSetup(event: Pick<Event, "priceRules" | "ticketSettings
   return { types: ticketTypes(readPriceRules(event.priceRules)), settings: readTicketSettings(event.ticketSettings, event.startDate) };
 }
 
+// Exporty do tabulek of kind "orders" that wait for this change (2026-12-18); never throws.
+const orderExports = (eventId: string, c: "order_new" | "order_paid" | "order_cancelled") => import("@/lib/sheet-export").then((m) => m.runOrderExports(eventId, c));
+
 /**
  * A new order: validated again inside a per-event row lock (two buyers can't both get the last
  * ticket), numbered, its tickets created with their codes. Then the order e-mail goes out (a failed
@@ -88,6 +91,7 @@ export async function createTicketOrder(event: Event, body: unknown, source: "pu
   // Free order (all prices 0): nothing to pay, the tickets go out at once.
   if (result.order.totalCzk === 0) await markTicketOrderPaid(result.order.id, { via: "manual", userId: null });
   else await sendOrderMail(result.order.id, TICKET_ORDER_PURPOSE_KEY);
+  await orderExports(event.id, "order_new");
   return result;
 }
 
@@ -201,14 +205,22 @@ export async function markTicketOrderPaid(orderId: string, o: { via: "bank" | "m
     }
     return count > 0;
   });
-  if (done) await sendOrderMail(orderId, TICKET_SEND_PURPOSE_KEY);
+  if (done) {
+    await sendOrderMail(orderId, TICKET_SEND_PURPOSE_KEY);
+    const { eventId } = await prisma.ticketOrder.findUniqueOrThrow({ where: { id: orderId }, select: { eventId: true } });
+    await orderExports(eventId, "order_paid");
+  }
   return done;
 }
 
 /** Cancel: its tickets stop working (scan = cancelled) and go back on sale; the buyer is told. */
 export async function cancelTicketOrder(orderId: string, userId: string): Promise<boolean> {
   const { count } = await prisma.ticketOrder.updateMany({ where: { id: orderId, status: { not: "cancelled" } }, data: { status: "cancelled", cancelledAt: new Date(), cancelledById: userId } });
-  if (count) await sendOrderMail(orderId, TICKET_CANCEL_PURPOSE_KEY);
+  if (count) {
+    await sendOrderMail(orderId, TICKET_CANCEL_PURPOSE_KEY);
+    const { eventId } = await prisma.ticketOrder.findUniqueOrThrow({ where: { id: orderId }, select: { eventId: true } });
+    await orderExports(eventId, "order_cancelled");
+  }
   return count > 0;
 }
 

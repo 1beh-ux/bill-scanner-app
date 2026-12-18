@@ -44,5 +44,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (order.event.status === "closed") return NextResponse.json({ error: "event_closed_locked" }, { status: 409 });
   if (order.status !== "cancelled") return NextResponse.json({ error: "not_cancelled" }, { status: 409 });
   await prisma.ticketOrder.delete({ where: { id: orderId } });
+  // Gone from the order exports too (they wait for "cancelled or deleted").
+  await (await import("@/lib/sheet-export")).runOrderExports(eventId, "order_cancelled");
   return NextResponse.json({ ok: true });
 }

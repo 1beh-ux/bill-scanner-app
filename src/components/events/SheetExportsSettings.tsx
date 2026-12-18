@@ -9,9 +9,9 @@ import { CalcMark, type CalcInfo } from "@/components/fields/CalcValue";
 type T = (key: string, vars?: Record<string, string>) => string;
 type Column = { key: string; label: string; used?: boolean; group?: string; calc?: CalcInfo };
 type Group = { id: string; label: string };
-type Kind = "participants" | "bills" | "people";
+type Kind = "participants" | "bills" | "orders" | "people";
 type Export = { id: string; name: string; kind: Kind; yearMode?: string; sheetUrl: string | null; columns: string[]; headers?: Record<string, string> | null; everyHours: number | null; dailyAt: string | null; conditions: string[]; active: boolean; lastRunAt: string | null; lastError: string | null };
-type View = AutomationView & { exports: Export[]; columns: Partial<Record<Kind, Column[]>>; groups: Partial<Record<Kind, Group[]>>; shareWith?: { email: string | null; event: string | null }; years?: number[] };
+type View = AutomationView & { orderConditions?: { key: string; label: null }[]; exports: Export[]; columns: Partial<Record<Kind, Column[]>>; groups: Partial<Record<Kind, Group[]>>; shareWith?: { email: string | null; event: string | null }; years?: number[] };
 // headers: own names in the sheet's header row (2026-11-29), by column key; the column stays tied to its field.
 type Draft = { id?: string; name: string; kind: Kind; yearMode: string; sheetUrl: string; columns: string[]; headers: Record<string, string>; schedule: "none" | "hours" | "daily"; everyHours: number; dailyAt: string; conditions: string[]; active: boolean };
 
@@ -87,7 +87,9 @@ export default function SheetExportsSettings({ eventId, org = false, t }: { even
   };
   const edit = (x: Export) =>
     setDraft({ id: x.id, name: x.name, kind: x.kind, yearMode: x.yearMode ?? "columns", sheetUrl: x.sheetUrl ?? "", columns: x.columns, headers: x.headers ?? {}, schedule: x.everyHours ? "hours" : x.dailyAt ? "daily" : "none", everyHours: x.everyHours ?? 6, dailyAt: x.dailyAt ?? "06:00", conditions: x.conditions, active: x.active });
-  const condOf = (key: string) => data.conditions.find((c) => c.key === key);
+  const condOf = (key: string) => [...data.conditions, ...(data.orderConditions ?? [])].find((c) => c.key === key);
+  // What can start an export of this kind: participants' conditions, or the orders' (new / paid / cancelled).
+  const kindConditions = draft?.kind === "orders" ? (data.orderConditions ?? []) : draft?.kind === "participants" ? data.conditions : [];
 
   return (
     <section className="rounded-lg border border-mist p-3">
@@ -149,6 +151,7 @@ export default function SheetExportsSettings({ eventId, org = false, t }: { even
               <select value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as Draft["kind"], columns: usedKeys(e.target.value as Draft["kind"]), conditions: [] })} className={input}>
                 <option value="participants">{t("sheetExports.kind.participants")}</option>
                 <option value="bills">{t("sheetExports.kind.bills")}</option>
+                {data.columns.orders && <option value="orders">{t("sheetExports.kind.orders")}</option>}
               </select>
             </label>
             )}
@@ -266,11 +269,11 @@ export default function SheetExportsSettings({ eventId, org = false, t }: { even
             {draft.schedule === "hours" && <input type="number" min={1} max={168} value={draft.everyHours} onChange={(e) => setDraft({ ...draft, everyHours: Number(e.target.value) })} className={input + " w-20"} />}
             {draft.schedule === "daily" && <input type="time" value={draft.dailyAt} onChange={(e) => setDraft({ ...draft, dailyAt: e.target.value })} className={input} />}
           </div>
-          {draft.kind === "participants" && (
+          {kindConditions.length > 0 && (
             <div>
               <p className="mb-1 font-medium text-ink">{t("sheetExports.onConditions")}</p>
               <div className="flex flex-wrap gap-x-4 gap-y-1">
-                {data.conditions.map((c) => (
+                {kindConditions.map((c) => (
                   <label key={c.key} className="flex items-center gap-1">
                     <input type="checkbox" checked={draft.conditions.includes(c.key)} onChange={(e) => setDraft({ ...draft, conditions: e.target.checked ? [...draft.conditions, c.key] : draft.conditions.filter((x) => x !== c.key) })} />
                     {conditionLabel(c, t)}

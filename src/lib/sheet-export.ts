@@ -21,8 +21,15 @@ import { readProfileSections } from "@/lib/portal-rules";
 import { guardianSlotValues } from "@/lib/field-resolver";
 import { guardianSlots as clampSlots } from "@/lib/org-features";
 import { inputOptions, readGuardianSettings } from "@/lib/guardian-fields";
+import { readPriceRules } from "@/lib/price-rules";
+import { itemsLine, scanTime, ticketTypes, type OrderItem } from "@/lib/tickets";
+import { ticketFieldVars } from "@/lib/ticket-fields";
+import { ticketFormFields } from "@/lib/ticket-fields-server";
 
-export type ExportKind = "participants" | "bills";
+export type ExportKind = "participants" | "bills" | "orders";
+// Orders (2026-12-18, public events' ticket orders): what makes a condition export run (src/lib/tickets-server.ts).
+export const ORDER_CONDITIONS = ["order_new", "order_paid", "order_cancelled"] as const;
+export type OrderCondition = (typeof ORDER_CONDITIONS)[number];
 // used: worth exporting in this event (2026-11-27) -- a new export starts with these ticked.
 // group (2026-11-29): the picker's section, as elsewhere -- basic / detailed / the organization's profile
 // sections / event / guardians / calculated / registration & documents; calc: "calculated from" for the hover.
@@ -45,11 +52,47 @@ const BILL_COLUMNS: ExportColumn[] = [
   { key: "notes", label: "Poznámka" },
   { key: "file", label: "Soubor" },
 ];
+// One row per order; "t:<price key>" = tickets of that type, "f:<key>" = the event's own ticket-form fields.
+const ORDER_COLUMNS: ExportColumn[] = [
+  { key: "number", label: "Číslo" },
+  { key: "createdAt", label: "Vytvořeno" },
+  { key: "buyerName", label: "Jméno" },
+  { key: "email", label: "E-mail" },
+  { key: "phone", label: "Telefon" },
+  { key: "items", label: "Vstupenky" },
+  { key: "count", label: "Počet" },
+  { key: "totalCzk", label: "Celkem Kč" },
+  { key: "vs", label: "VS" },
+  { key: "status", label: "Stav" },
+  { key: "paidAt", label: "Zaplaceno" },
+  { key: "paidVia", label: "Způsob úhrady" },
+  { key: "sentAt", label: "Vstupenky odeslány" },
+  { key: "used", label: "U vchodu" },
+  { key: "usedTimes", label: "Čas vstupu" },
+  { key: "note", label: "Poznámka" },
+  { key: "source", label: "Odkud" },
+  { key: "cancelledAt", label: "Zrušeno" },
+  { key: "sendError", label: "Chyba odeslání" },
+].map((c) => ({ ...c, used: !["source", "cancelledAt", "sendError", "usedTimes"].includes(c.key), group: "orders" }));
+const ORDER_STATUS = { pending: "čeká na platbu", paid: "zaplaceno", cancelled: "zrušeno" } as const;
+const ORDER_VIA: Record<string, string> = { bank: "banka", manual: "ručně" };
+const ORDER_SOURCE: Record<string, string> = { public: "web", portal: "portál" };
+
+async function orderColumns(eventId: string): Promise<ExportColumn[]> {
+  const [event, fields] = await Promise.all([prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { priceRules: true } }), ticketFormFields(eventId)]);
+  return [
+    ...ORDER_COLUMNS,
+    ...ticketTypes(readPriceRules(event.priceRules)).map((t) => ({ key: `t:${t.key}`, label: `Počet – ${t.label}`, used: true, group: "ticketTypes" })),
+    ...fields.map((f) => ({ key: `f:${f.key}`, label: f.label, used: true, group: "event" })),
+  ];
+}
+
 const BILL_STATUS: Record<string, string> = { approved: "schváleno", auto_approved: "schváleno automaticky", to_review: "ke kontrole", failed: "chyba", new: "nový", queued: "ve frontě", processing: "zpracovává se" };
 
 /** The columns an export of this kind can have, in their default order. */
 export async function availableColumns(eventId: string, kind: ExportKind): Promise<ExportColumn[]> {
   if (kind === "bills") return BILL_COLUMNS.map((c) => ({ ...c, used: true }));
+  if (kind === "orders") return orderColumns(eventId);
   const [fields, docs, participants, event, eventFields, rules] = await Promise.all([
     prisma.eventParticipantField.findMany({ where: { eventId, active: true, NOT: { fieldType: "image" } }, orderBy: [{ sortOrder: "asc" }, { label: "asc" }], select: { key: true, label: true, kind: true, computedType: true, fieldType: true, options: true } }),
     prisma.eventListItem.findMany({ where: { eventId, kind: "document", active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
@@ -105,6 +148,8 @@ export async function availableColumns(eventId: string, kind: ExportKind): Promi
 /** The picker's sections in their order (the ones with columns only); "s:<name>" = an own profile section. */
 export function exportGroups(cols: ExportColumn[]): ExportGroup[] {
   const fixed: ExportGroup[] = [
+    { id: "orders", label: "Objednávka" },
+    { id: "ticketTypes", label: "Vstupenky podle druhu" },
     { id: "registration", label: "Přihláška" },
     { id: "basic", label: "Základní" },
     { id: "detailed", label: "Podrobné" },
@@ -171,6 +216,58 @@ async function participantRows(eventId: string, chosen: string[], headers: unkno
   ];
 }
 
+export async function orderRowsFor(eventId: string, chosen: string[], headers: unknown): Promise<(string | number)[][]> {
+  const [cols, fields, orders] = await Promise.all([
+    orderColumns(eventId).then((all) => pick(all, chosen)),
+    ticketFormFields(eventId),
+    prisma.ticketOrder.findMany({ where: { eventId }, orderBy: { number: "asc" }, include: { tickets: { select: { seq: true, priceKey: true, usedAt: true }, orderBy: { seq: "asc" } } } }),
+  ]);
+  const when = (d: Date | null) => (d ? scanTime(d) : "");
+  return [
+    cols.map((c) => headerOf(c, headers)),
+    ...orders.map((o) => {
+      const answers = ticketFieldVars(fields, o.fieldValues as Record<string, unknown> | null);
+      const used = o.tickets.filter((t) => t.usedAt);
+      return cols.map((c): string | number => {
+        if (c.key.startsWith("t:")) return o.tickets.filter((t) => t.priceKey === c.key.slice(2)).length;
+        if (c.key.startsWith("f:")) return sheetText(answers[c.key.slice(2)] ?? "");
+        switch (c.key) {
+          case "number": return o.number;
+          case "createdAt": return when(o.createdAt);
+          case "buyerName": return sheetText(o.buyerName);
+          case "email": return sheetText(o.email);
+          case "phone": return sheetText(o.phone ?? "");
+          case "items": return sheetText(itemsLine(o.items as OrderItem[]));
+          case "count": return o.tickets.length;
+          case "totalCzk": return o.totalCzk;
+          case "vs": return o.variableSymbol;
+          case "status": return ORDER_STATUS[o.status];
+          case "paidAt": return when(o.paidAt);
+          case "paidVia": return o.paidVia ? (ORDER_VIA[o.paidVia] ?? o.paidVia) : "";
+          case "sentAt": return when(o.ticketsSentAt);
+          case "used": return used.length;
+          case "usedTimes": return used.map((t) => `${t.seq}: ${scanTime(t.usedAt!)}`).join(", ");
+          case "note": return sheetText(o.note ?? "");
+          case "source": return ORDER_SOURCE[o.source] ?? o.source;
+          case "cancelledAt": return when(o.cancelledAt);
+          case "sendError": return sheetText(o.sendError ?? "");
+          default: return "";
+        }
+      });
+    }),
+  ];
+}
+
+/** An order changed (new / paid / cancelled): the event's order exports waiting for that run now. Never throws. */
+export async function runOrderExports(eventId: string, condition: OrderCondition): Promise<void> {
+  try {
+    const exports = await prisma.sheetExport.findMany({ where: { eventId, kind: "orders", active: true, conditions: { has: condition } }, select: { id: true } });
+    for (const x of exports) await runSheetExport(x.id);
+  } catch (err) {
+    console.log(`[sheet-export] orders ${eventId}:`, String(err).slice(0, 300));
+  }
+}
+
 async function billRows(eventId: string, chosen: string[], headers: unknown): Promise<(string | number)[][]> {
   const cols = pick(BILL_COLUMNS, chosen);
   const bills = await prisma.bill.findMany({
@@ -207,11 +304,11 @@ export async function runSheetExport(id: string): Promise<{ ok: boolean; sheetId
   const x = await prisma.sheetExport.findUnique({ where: { id }, include: { event: true } });
   if (!x) return { ok: false, error: "not_found" };
   try {
-    const rows = x.kind === "bills" ? await billRows(x.eventId, x.columns, x.headers) : await participantRows(x.eventId, x.columns, x.headers);
+    const rows = x.kind === "bills" ? await billRows(x.eventId, x.columns, x.headers) : x.kind === "orders" ? await orderRowsFor(x.eventId, x.columns, x.headers) : await participantRows(x.eventId, x.columns, x.headers);
     let sheetId = x.sheetId;
     if (sheetId) await writeManifestValues(x.eventId, sheetId, rows);
     else {
-      const folder = exportFolder(x.event, x.kind === "bills" ? "manifest" : "participantsList");
+      const folder = exportFolder(x.event, x.kind === "bills" ? "manifest" : x.kind === "orders" ? "tickets" : "participantsList");
       if (!folder) throw new Error("no_export_folder");
       sheetId = await createManifestSheet(x.eventId, folder, `${x.name} – ${x.event.name}`, rows);
     }

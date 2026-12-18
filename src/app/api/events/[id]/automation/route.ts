@@ -13,7 +13,7 @@ import { requireAnyModuleAccess } from "@/lib/module-access";
 import { customTemplatesOf } from "@/lib/custom-email-templates";
 import { BASE_CONDITIONS, baselineMarks, docCondition } from "@/lib/automation";
 import { readCcRule, readEmailCc } from "@/lib/email-cc";
-import { availableColumns, exportGroups, runSheetExport } from "@/lib/sheet-export";
+import { ORDER_CONDITIONS, availableColumns, exportGroups, runSheetExport } from "@/lib/sheet-export";
 import { documentDisplayName, type DocumentTypeData } from "@/lib/mail-reply-template";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -22,13 +22,13 @@ async function guard(ctx: Ctx): Promise<{ denied: NextResponse } | { eventId: st
   const user = await getCurrentUser();
   if (!user) return { denied: NextResponse.json({ error: "Not authenticated" }, { status: 401 }) };
   const { id: eventId } = await ctx.params;
-  const denied = await requireAnyModuleAccess(user, eventId, ["participants", "mail"]);
+  const denied = await requireAnyModuleAccess(user, eventId, ["participants", "mail", "tickets"]);
   return denied ? { denied } : { eventId };
 }
 
 async function view(eventId: string) {
   const [event, docs, rules, templates, selectFields, exports, participantColumns, billColumns] = await Promise.all([
-    prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { ccRule: true, emailCc: true, paymentDocTypeId: true, senderEmail: true } }),
+    prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { ccRule: true, emailCc: true, paymentDocTypeId: true, senderEmail: true, kind: true } }),
     prisma.eventListItem.findMany({ where: { eventId, kind: "document", active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     prisma.mailRule.findMany({ where: { eventId }, orderBy: { createdAt: "asc" }, include: { _count: { select: { sends: true } } } }),
     customTemplatesOf(eventId),
@@ -37,6 +37,8 @@ async function view(eventId: string) {
     availableColumns(eventId, "participants"),
     availableColumns(eventId, "bills"),
   ]);
+  // Ticket orders (2026-12-18): only events that sell tickets.
+  const orderColumns = event.kind === "public_event" ? await availableColumns(eventId, "orders") : null;
   const tracked = docs.filter((d) => !(d.data as DocumentTypeData | null)?.staticAttachment);
   return {
     hasSender: !!event.senderEmail,
@@ -50,8 +52,9 @@ async function view(eventId: string) {
     emailCc: readEmailCc(event.emailCc),
     selectFields: selectFields.map((f) => ({ key: f.key, label: f.label, options: Array.isArray(f.options) ? f.options.filter((o): o is string => typeof o === "string") : [] })),
     exports: exports.map((x) => ({ ...x, sheetUrl: x.sheetId ? `https://docs.google.com/spreadsheets/d/${x.sheetId}` : null })),
-    columns: { participants: participantColumns, bills: billColumns },
-    groups: { participants: exportGroups(participantColumns), bills: exportGroups(billColumns) },
+    columns: { participants: participantColumns, bills: billColumns, ...(orderColumns && { orders: orderColumns }) },
+    groups: { participants: exportGroups(participantColumns), bills: exportGroups(billColumns), ...(orderColumns && { orders: exportGroups(orderColumns) }) },
+    orderConditions: orderColumns ? ORDER_CONDITIONS.map((key) => ({ key, label: null })) : [],
   };
 }
 
@@ -107,12 +110,13 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       break;
     }
     case "saveExport": {
-      const kind = b.kind === "bills" ? "bills" : b.kind === "participants" ? "participants" : null;
+      const kind = b.kind === "bills" ? "bills" : b.kind === "participants" ? "participants" : b.kind === "orders" && current.columns.orders ? "orders" : null;
       const name = str(b.name, 100);
       if (!kind || !name) return bad();
-      const allowed = new Set(current.columns[kind].map((c) => c.key));
+      const allowed = new Set((current.columns[kind] ?? []).map((c) => c.key));
       const columns = Array.isArray(b.columns) ? [...new Set(b.columns.filter((c): c is string => typeof c === "string" && allowed.has(c)))] : [];
-      const conditions = kind === "participants" && Array.isArray(b.conditions) ? [...new Set(b.conditions.filter(validCondition) as string[])] : [];
+      const validFor = (c: unknown) => (kind === "orders" ? current.orderConditions.some((x) => x.key === c) : validCondition(c));
+      const conditions = kind !== "bills" && Array.isArray(b.conditions) ? [...new Set(b.conditions.filter(validFor) as string[])] : [];
       const everyHours = typeof b.everyHours === "number" && b.everyHours >= 1 && b.everyHours <= 168 ? Math.round(b.everyHours) : null;
       const dailyAt = typeof b.dailyAt === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(b.dailyAt) ? b.dailyAt : null;
       const sheetId = str(b.sheetUrl, 300).match(/[-\w]{25,}/)?.[0] ?? null;
