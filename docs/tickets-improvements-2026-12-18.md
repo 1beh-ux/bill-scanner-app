@@ -33,3 +33,30 @@ CSV / Drive export, payments to review.
 ## Not recommended now
 
 Discount / promo codes, seat maps, linking buyers to Lidé (buyers are not members; the portal sale covers members).
+
+## Decisions 2026-12-18 (owner)
+
+Built on staging: 1 (reminder + auto-cancel), 4 (orders columns + filters; Lidé got the same Sloupce + header
+sort/filter as Účastníci and Zdraví), 6 (small fixes). 3, discount codes, seat maps: no. 5: the Objednávky sheet
+export covers it. 2 (organizer copy): needs a little code -- ticket e-mails have no CC today; waiting for a yes.
+
+## Proposal: reminder for invited people who haven't registered (other event types)
+
+Today Automatizace reacts to participants (accepted, paid, documents, complete) -- people who never registered
+aren't participants, so nothing can fire for them. Proposal: a rule "N days after the invitation, if not
+registered → send <template>" (and optionally again M days later), for events with an invitation (membership year,
+portal events): every portal invitation / link e-mail is logged per person (ChildEmailLog) -- but without the event
+(the invitation is to the portal, not to one event). So the rule is "invitation sent to the person more than N days
+ago (since the event's registration opened), and no registration in THIS event" -- a small extension, no new log. Same template list as Pošta (own templates allowed), sent
+once per person per rule, logged like other automatic e-mails. Plus a manual version in Lidé: filter "pozván, ale
+nepřihlášen" (event X) and send a template to the ticked people -- Lidé already filters by event and sends own
+templates, only the "invited" state is missing.
+
+## Proposal: linking ticket buyers to Lidé
+
+Buyers stay buyers (no person is created for every ticket). Optional, per event: "Propojit kupující s Lidmi" pairs
+an order with an existing person by e-mail (a person's or their guardian's e-mail), shown in the orders list as a
+link to the person; unmatched buyers can be added to Lidé by hand ("Přidat do Lidí" as an external adult). What it
+gives: Lidé person page shows "koupil(a) vstupenky na Ples 2027"; Lidé filter "byl(a) na akci" counts the ball;
+e-mail to buyers can use people's data. Not: member prices by identification (needs a login -- the portal sale
+already does that).
