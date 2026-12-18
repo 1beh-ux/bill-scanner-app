@@ -66,6 +66,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json(await view(id));
   }
 
+  // Copies for the organizers (2026-12-18): addresses + per e-mail copy / notice (readTicketSettings cleans both).
+  if (b.organizerEmails !== undefined || b.organizerCopy !== undefined) {
+    const current = readTicketSettings(event.ticketSettings, event.startDate);
+    const emails = typeof b.organizerEmails === "string" ? b.organizerEmails.split(/[\s,;]+/).filter(Boolean) : current.organizerEmails;
+    const next = readTicketSettings({ ...current, organizerEmails: emails, organizerCopy: b.organizerCopy ?? current.organizerCopy }, event.startDate);
+    if (typeof b.organizerEmails === "string" && next.organizerEmails.length !== emails.length) return NextResponse.json({ error: "bad_email" }, { status: 400 });
+    await prisma.event.update({ where: { id }, data: { ticketSettings: next } });
+    return NextResponse.json(await view(id));
+  }
+
   // The orders list's columns (Sloupce, 2026-12-18): ordered keys, or null = the default ones.
   if (b.listColumns !== undefined) {
     const listColumns = Array.isArray(b.listColumns) ? b.listColumns.filter((k): k is string => typeof k === "string") : null;

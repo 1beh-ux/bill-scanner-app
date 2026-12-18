@@ -51,4 +51,11 @@ assert.equal(orderCap(10, 3), 3);
 assert.equal(orderCap(4, 20), 4);
 assert.equal(orderCap(4, null), 4);
 assert.equal(orderCap(4, 0), 0);
+// 2026-12-18: unpaid-order days, organizer copies, list columns are cleaned.
+const extra = readTicketSettings({ remindAfterDays: 3, cancelAfterDays: 0, organizerEmails: ["a@b.cz", "nope"], organizerCopy: { ticket_order: "notice", ticket_send: "x" }, listColumns: ["number", 5] }, start);
+assert.equal(extra.remindAfterDays, 3);
+assert.equal(extra.cancelAfterDays, null);
+assert.deepEqual(extra.organizerEmails, ["a@b.cz"]);
+assert.deepEqual(extra.organizerCopy, { ticket_order: "notice" });
+assert.deepEqual(extra.listColumns, ["number"]);
 console.log("tickets ok");

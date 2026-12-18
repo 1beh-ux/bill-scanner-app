@@ -5,7 +5,7 @@ import EmailTemplateAdmin from "@/components/health/EmailTemplateAdmin";
 import TemplateMenu from "@/components/email/TemplateMenu";
 import { CHECK_INTERVALS_MIN } from "@/lib/bank/check-schedule";
 import { MAX_PER_ORDER_LIMIT, TICKET_TEXT_KEYS, TICKET_TEXT_MAX, orderVs, type TicketSettings as Settings, type TicketType } from "@/lib/tickets";
-import { TICKET_DOCUMENT_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
+import { TICKET_CANCEL_PURPOSE_KEY, TICKET_DOCUMENT_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_REMINDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
 
 // Nastavení akce -> Vstupenky (public events, docs/public-event-tickets-spec.md): price types with
 // limits, order limits, VS, sales end, payment account + Fio check, the portal, the door link.
@@ -50,11 +50,15 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
   const [docLink, setDocLink] = useState("");
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [showLeft, setShowLeft] = useState(true);
+  const [organizerEmails, setOrganizerEmails] = useState("");
+  const [organizerCopy, setOrganizerCopy] = useState<Record<string, "copy" | "notice">>({});
 
   function apply(v: View) {
     setView(v);
     setTexts(v.settings.texts);
     setShowLeft(v.settings.showLeft);
+    setOrganizerEmails(v.settings.organizerEmails.join(", "));
+    setOrganizerCopy(v.settings.organizerCopy);
     setDocLink(v.settings.docTemplate ? `https://drive.google.com/open?id=${v.settings.docTemplate}` : "");
     setRows(v.types.length ? v.types.map((x) => ({ key: x.key, label: x.label, priceCzk: String(x.priceCzk), capacity: x.capacity ? String(x.capacity) : "" })) : [{ key: "", label: t("ticketSettings.defaultType"), priceCzk: "", capacity: "" }]);
     setForm({
@@ -368,6 +372,53 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
     </section>
   );
 
+  // Copies for the organizers (2026-12-18): who, and per ticket e-mail what they get.
+  const copyPart = (
+    <section className="flex max-w-3xl flex-col gap-3">
+      <h3 className={h3}>{t("ticketSettings.copyTitle")}</h3>
+      <p className="-mt-1 text-[12px] text-ink-secondary">{t("ticketSettings.copyHint")}</p>
+      <label className={label}>
+        {t("ticketSettings.copyEmails")}
+        <input value={organizerEmails} onChange={(e) => setOrganizerEmails(e.target.value)} disabled={!isAdmin} placeholder="pokladna@example.cz, vedouci@example.cz" className={inputClass + " mt-1"} />
+      </label>
+      <div className="flex flex-col gap-2">
+        {([
+          [TICKET_ORDER_PURPOSE_KEY, "tplOrderShort"],
+          [TICKET_REMINDER_PURPOSE_KEY, "tplReminderShort"],
+          [TICKET_SEND_PURPOSE_KEY, "tplSendShort"],
+          [TICKET_CANCEL_PURPOSE_KEY, "tplCancelShort"],
+        ] as const).map(([key, l]) => (
+          <label key={key} className="flex flex-wrap items-center gap-2 text-[14px] text-ink">
+            <span className="w-56">{t(`ticketSettings.${l}`)}</span>
+            <select
+              value={organizerCopy[key] ?? ""}
+              disabled={!isAdmin}
+              onChange={(e) => {
+                const next = { ...organizerCopy };
+                if (e.target.value) next[key] = e.target.value as "copy" | "notice";
+                else delete next[key];
+                setOrganizerCopy(next);
+              }}
+              className="rounded-lg border border-mist bg-paper-2 px-2 py-1 text-[13px]"
+            >
+              <option value="">{t("automation.ccNone")}</option>
+              <option value="copy">{t("automation.ccCopy")}</option>
+              <option value="notice">{t("automation.ccNotice")}</option>
+            </select>
+          </label>
+        ))}
+      </div>
+      {isAdmin && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={() => patch({ organizerEmails, organizerCopy })} disabled={saving} className={btnPrimary}>
+            {t("common.save")}
+          </button>
+          {message && <span className={"text-[13px] " + (message.ok ? "text-pine" : "text-red-600")}>{message.text}</span>}
+        </div>
+      )}
+    </section>
+  );
+
   return (
     <div className="flex flex-col gap-4">
       {!(view.ready?.sender ?? !!view.senderEmail) && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{t("ticketSettings.noSender")}</p>}
@@ -379,6 +430,7 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
           { id: "druhy", group: "sale", label: t("ticketSettings.typesTitle"), content: panel(typesPart) },
           { id: "platba", group: "sale", label: t("ticketSettings.paymentTitle"), content: panel(payPart) },
           { id: "portal", group: "sale", label: t("ticketSettings.portalTitle"), content: panel(portalPart) },
+          { id: "kopie", group: "sale", label: t("ticketSettings.copyTitle"), content: copyPart },
           { id: "vchod", group: "door", label: t("ticketSettings.scanTitle"), content: scanPart },
         ]}
       />

@@ -157,6 +157,10 @@ export async function ticketsPdfOf(orderId: string): Promise<Buffer> {
   );
 }
 
+/** The short notification for the organizers: who, what, how much, which e-mail went out. */
+export const organizerNotice = (v: Record<string, string>, subject: string) =>
+  [`Objednávka č. ${v.order_number} – ${v.buyer_name}`, `Vstupenky: ${v.order_items}`, `Celkem: ${v.order_total}`, `Variabilní symbol: ${v.variable_symbol}`, "", `Kupujícímu právě odešel e-mail „${subject}“.`, "", "Tato zpráva vám přišla jako kopie podle nastavení vstupenek."].join("\n");
+
 /**
  * One of the three automatic e-mails, as the event's sending account. Never throws: the outcome
  * is in sendError (null = sent) / ticketsSentAt, which the orders page shows.
@@ -177,15 +181,20 @@ export async function sendOrderMail(orderId: string, purposeKey: string): Promis
     }
     if (purposeKey === TICKET_SEND_PURPOSE_KEY) attachments.push({ buffer: await ticketsPdfOf(orderId), filename: `vstupenky-${order.number}.pdf`, mimeType: "application/pdf" });
     attachments.push(...(await templateFiles(order.event.organizationId, order.eventId, purposeKey)));
-    await sendEmailWithOptionalAttachment({
-      to: order.email,
-      fromName: order.event.organization.name,
-      senderEmail: sender.email,
-      subject: substituteVariables(template.subject, vars),
-      body: substituteVariables(template.body, vars),
-      attachments,
-      inline,
-    });
+    const subject = substituteVariables(template.subject, vars);
+    const body = substituteVariables(template.body, vars);
+    await sendEmailWithOptionalAttachment({ to: order.email, fromName: order.event.organization.name, senderEmail: sender.email, subject, body, attachments, inline });
+    // Copies for the organizers (2026-12-18, Vstupenky → Kopie organizátorům): the same e-mail or a short notice.
+    // A failed copy never fails the buyer's send.
+    const { organizerEmails, organizerCopy } = readTicketSettings(order.event.ticketSettings, order.event.startDate);
+    const mode = organizerCopy[purposeKey];
+    for (const to of mode ? organizerEmails : []) {
+      const mail =
+        mode === "copy"
+          ? { subject: `Kopie: ${subject}`, body, attachments, inline }
+          : { subject: `${vars.buyer_name}: ${subject}`, body: organizerNotice(vars, subject) };
+      await sendEmailWithOptionalAttachment({ to, fromName: order.event.organization.name, senderEmail: sender.email, ...mail }).catch((err) => console.log(`[tickets] copy for order ${orderId}:`, String(err).slice(0, 200)));
+    }
     await prisma.ticketOrder.update({ where: { id: orderId }, data: { sendError: null, ...(purposeKey === TICKET_SEND_PURPOSE_KEY && { ticketsSentAt: new Date() }) } });
     return true;
   } catch (err) {

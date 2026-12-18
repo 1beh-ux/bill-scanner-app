@@ -106,6 +106,11 @@ const rows: Row[] = [
   r("ticketSettings.tplTicketShort", "Vstupenka (PDF)", "The ticket (PDF)"),
   r("ticketSettings.tplReminder", "Připomínka platby (nezaplacená objednávka)", "Payment reminder (unpaid order)"),
   r("ticketSettings.tplReminderShort", "Připomínka platby", "Payment reminder"),
+  // Copies for the organizers (2026-12-18).
+  r("ticketSettings.copyTitle", "Kopie organizátorům", "Copies for the organizers"),
+  r("ticketSettings.copyHint", "Kdo z týmu má dostávat kopii e-mailů kupujícím – celý e-mail (i s přílohami), nebo jen krátké upozornění (kdo, co, kolik). Např. upozornění na každou novou objednávku a kopii zrušení.", "Who in the team gets a copy of the buyers' e-mails – the whole e-mail (attachments too) or just a short notice (who, what, how much). E.g. a notice of every new order and a copy of cancellations."),
+  r("ticketSettings.copyEmails", "Adresy (oddělené čárkou)", "Addresses (comma separated)"),
+  r("ticketSettings.error.bad_email", "Některá adresa není platný e-mail.", "One of the addresses is not a valid e-mail."),
   // Orders list columns (Sloupce, 2026-12-18).
   r("tickets.colCreated", "Vytvořeno", "Created"),
   r("tickets.colEmail", "E-mail", "E-mail"),

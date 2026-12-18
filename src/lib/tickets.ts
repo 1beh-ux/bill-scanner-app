@@ -22,6 +22,10 @@ export type TicketSettings = {
   cancelAfterDays: number | null;
   // The orders list's columns in order (2026-12-18, Sloupce); null = the default ones.
   listColumns: string[] | null;
+  // Copies for the organizers (2026-12-18): their addresses, and per ticket e-mail (purpose key) the same e-mail
+  // ("copy") or a short notification ("notice"); a key missing = no copy.
+  organizerEmails: string[];
+  organizerCopy: Record<string, "copy" | "notice">;
 };
 
 // Public ticket form texts an event may reword (Nastavení akce -> Vstupenky -> Texty na webu), in screen order.
@@ -73,6 +77,8 @@ export function readTicketSettings(raw: unknown, eventStart: Date): TicketSettin
     texts: readTexts(o.texts),
     remindAfterDays: int(o.remindAfterDays, 1, 60),
     cancelAfterDays: int(o.cancelAfterDays, 1, 90),
+    organizerEmails: Array.isArray(o.organizerEmails) ? o.organizerEmails.filter((e): e is string => typeof e === "string" && /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(e)).slice(0, 20) : [],
+    organizerCopy: Object.fromEntries(Object.entries(o.organizerCopy && typeof o.organizerCopy === "object" ? o.organizerCopy : {}).filter(([, v]) => v === "copy" || v === "notice")) as Record<string, "copy" | "notice">,
     listColumns: Array.isArray(o.listColumns) ? o.listColumns.filter((k): k is string => typeof k === "string" && k.length <= 80).slice(0, 60) : null,
   };
 }
