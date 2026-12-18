@@ -31,7 +31,7 @@ import Link from "next/link";
 import { useConfirm } from "@/components/ConfirmDialog";
 import HelpLink from "@/components/HelpLink";
 import TicketSettings from "@/components/tickets/TicketSettings";
-import { TICKET_CANCEL_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
+import { TICKET_CANCEL_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_REMINDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
 import { grantableModules, moduleChanges, PEOPLE_PARTS, sendsMail } from "@/lib/module-kinds";
 
 type EventDetail = {
@@ -390,6 +390,8 @@ export default function EventDetailPage({
       ? [
           { labelKey: "eventDetail.checklistTicketTypes", done: !!event.priceRules, section: "vstupenky" as Tab, help: "vstupenky" },
           { labelKey: "eventDetail.checklistRegistrationAccount", done: !!event.registrationBankAccountNumber, section: "vstupenky" as Tab, help: "vstupenky" },
+          // The ticket page's address (Veřejná stránka) -- without it nobody can buy (2026-12-18).
+          { labelKey: "eventDetail.checklistPublicSlug", done: !!event.publicSlug, section: "verejna" as Tab, help: "vstupenky" },
         ]
       : []),
     ...(registration
@@ -794,6 +796,7 @@ export default function EventDetailPage({
                   ? [
                       ...([
                         [TICKET_ORDER_PURPOSE_KEY, "tplOrder"],
+                        [TICKET_REMINDER_PURPOSE_KEY, "tplReminder"],
                         [TICKET_SEND_PURPOSE_KEY, "tplSend"],
                         [TICKET_CANCEL_PURPOSE_KEY, "tplCancel"],
                       ] as const).map(([key, label]) => ({

@@ -46,5 +46,7 @@ export const isCustomPurpose = (purposeKey: string) => purposeKey.startsWith(CUS
 export const TICKET_ORDER_PURPOSE_KEY = "ticket_order";
 export const TICKET_SEND_PURPOSE_KEY = "ticket_send";
 export const TICKET_CANCEL_PURPOSE_KEY = "ticket_cancel";
+// Unpaid order reminder (2026-12-18), sent once N days after ordering (src/lib/tickets-server.ts sweepUnpaidOrders).
+export const TICKET_REMINDER_PURPOSE_KEY = "ticket_reminder";
 export const TICKET_DOCUMENT_PURPOSE_KEY = "ticket_document";
 export const isTicketPurpose = (purposeKey: string) => purposeKey.startsWith("ticket_");

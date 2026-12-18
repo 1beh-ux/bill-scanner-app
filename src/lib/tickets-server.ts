@@ -10,7 +10,7 @@ import type { Event, TicketOrder, Ticket } from "@/generated/prisma";
 import { readPriceRules } from "@/lib/price-rules";
 import { itemsLine, orderVs, readTicketSettings, ticketTypes, validateOrder, type OrderItem, type ScanResult } from "@/lib/tickets";
 import { resolveEmailTemplate, senderIdentity, substituteVariables } from "@/lib/email-template";
-import { TICKET_CANCEL_PURPOSE_KEY, TICKET_DOCUMENT_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
+import { TICKET_CANCEL_PURPOSE_KEY, TICKET_DOCUMENT_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_REMINDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
 import { eventSender } from "@/lib/auto-accept";
 import { sendEmailWithOptionalAttachment } from "@/lib/mail";
 import { templateFiles } from "@/lib/email-files";
@@ -213,8 +213,8 @@ export async function markTicketOrderPaid(orderId: string, o: { via: "bank" | "m
   return done;
 }
 
-/** Cancel: its tickets stop working (scan = cancelled) and go back on sale; the buyer is told. */
-export async function cancelTicketOrder(orderId: string, userId: string): Promise<boolean> {
+/** Cancel: its tickets stop working (scan = cancelled) and go back on sale; the buyer is told. userId null = automatic. */
+export async function cancelTicketOrder(orderId: string, userId: string | null): Promise<boolean> {
   const { count } = await prisma.ticketOrder.updateMany({ where: { id: orderId, status: { not: "cancelled" } }, data: { status: "cancelled", cancelledAt: new Date(), cancelledById: userId } });
   if (count) {
     await sendOrderMail(orderId, TICKET_CANCEL_PURPOSE_KEY);
@@ -254,4 +254,41 @@ export async function ticketOrderCandidates(bankAccountId: string) {
     select: { id: true, variableSymbol: true, totalCzk: true, status: true, createdAt: true },
   });
   return orders.map((o) => ({ orderId: o.id, vs: o.variableSymbol, expected: o.totalCzk, paid: o.status !== "pending", createdAt: o.createdAt }));
+}
+
+/**
+ * Unpaid orders (2026-12-18, every 5 minutes from the automation sweep): the payment reminder N days after
+ * ordering (once), and the automatic cancel after M days -- never sooner than a day after the reminder, and only
+ * right after a fresh bank check (a payment that just arrived is paired first, not cancelled). Free orders never.
+ */
+export async function sweepUnpaidOrders(now = new Date()): Promise<{ reminded: number; cancelled: number }> {
+  const DAY = 24 * 3600 * 1000;
+  const ago = (days: number) => new Date(now.getTime() - days * DAY);
+  let reminded = 0;
+  let cancelled = 0;
+  const events = await prisma.event.findMany({ where: { kind: "public_event", status: "active" }, select: { id: true, ticketSettings: true, startDate: true, bankCheckEnabled: true, bankAccountId: true } });
+  for (const e of events) {
+    const s = readTicketSettings(e.ticketSettings, e.startDate);
+    const pending = { eventId: e.id, status: "pending" as const, totalCzk: { gt: 0 } };
+    if (s.remindAfterDays) {
+      const due = await prisma.ticketOrder.findMany({ where: { ...pending, reminderSentAt: null, createdAt: { lte: ago(s.remindAfterDays) } }, select: { id: true } });
+      for (const o of due) {
+        // Claimed first: two sweeps never send the same reminder twice.
+        const { count } = await prisma.ticketOrder.updateMany({ where: { id: o.id, status: "pending", reminderSentAt: null }, data: { reminderSentAt: now } });
+        if (count && (await sendOrderMail(o.id, TICKET_REMINDER_PURPOSE_KEY))) reminded++;
+      }
+    }
+    if (s.cancelAfterDays) {
+      const where = { ...pending, createdAt: { lte: ago(s.cancelAfterDays) }, ...(s.remindAfterDays && { reminderSentAt: { lte: ago(1) } }) };
+      if (!(await prisma.ticketOrder.count({ where }))) continue;
+      if (e.bankCheckEnabled && e.bankAccountId) {
+        const { checkBankAccount } = await import("@/lib/bank/check");
+        const r = await checkBankAccount(e.bankAccountId, { reason: "cron" });
+        // Not checked now (Fio's 30 s limit, an error): the next sweep tries again.
+        if (r.status === "throttled" || r.status === "error") continue;
+      }
+      for (const o of await prisma.ticketOrder.findMany({ where, select: { id: true } })) if (await cancelTicketOrder(o.id, null)) cancelled++;
+    }
+  }
+  return { reminded, cancelled };
 }

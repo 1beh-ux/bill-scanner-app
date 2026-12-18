@@ -42,7 +42,7 @@ const num = (s: string) => (s.trim() === "" ? null : Number(s));
 export default function TicketSettings({ eventId, isAdmin, t, part = "settings" }: { eventId: string; isAdmin: boolean; t: T; part?: "settings" | "texts" | "ticket" }) {
   const [view, setView] = useState<View | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
-  const [form, setForm] = useState({ maxPerOrder: "10", totalCapacity: "", vsPrefix: "", registrationDeadline: "", location: "", portalInfo: "", accountNumber: "", bankCode: "", bankCheckEnabled: false, bankAccountId: "", portalOpen: false, bankCheckIntervalMin: 30 });
+  const [form, setForm] = useState({ maxPerOrder: "10", totalCapacity: "", vsPrefix: "", registrationDeadline: "", location: "", portalInfo: "", accountNumber: "", bankCode: "", bankCheckEnabled: false, bankAccountId: "", portalOpen: false, bankCheckIntervalMin: 30, remindAfterDays: "", cancelAfterDays: "" });
   const [bankAccounts, setBankAccounts] = useState<{ id: string; label: string; accountNumber?: string; last4?: string; bankCode: string; tokenSetAt?: string | null; tokenSet?: boolean }[]>([]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -70,6 +70,8 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
       bankCheckIntervalMin: v.bankCheckIntervalMin,
       bankAccountId: v.bankAccountId ?? "",
       portalOpen: v.portalOpen,
+      remindAfterDays: v.settings.remindAfterDays ? String(v.settings.remindAfterDays) : "",
+      cancelAfterDays: v.settings.cancelAfterDays ? String(v.settings.cancelAfterDays) : "",
     });
   }
 
@@ -116,6 +118,8 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
       bankCheckIntervalMin: form.bankCheckIntervalMin,
       bankAccountId: form.bankAccountId || null,
       portalOpen: form.portalOpen,
+      remindAfterDays: num(form.remindAfterDays),
+      cancelAfterDays: num(form.cancelAfterDays),
     });
   }
 
@@ -312,6 +316,19 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
         </label>
       )}
       <p className="text-[12px] text-ink-secondary">{t("ticketSettings.bankCheckHint")}</p>
+      {/* Unpaid orders (2026-12-18): the reminder e-mail (Pošta → Vstupenky) and the automatic cancel. */}
+      <h3 className={h3 + " mt-3"}>{t("ticketSettings.unpaidTitle")}</h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className={label}>
+          {t("ticketSettings.remindAfter")}
+          <input type="number" min={1} max={60} value={form.remindAfterDays} placeholder={t("ticketSettings.never")} onChange={(e) => set({ remindAfterDays: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
+        </label>
+        <label className={label}>
+          {t("ticketSettings.cancelAfter")}
+          <input type="number" min={1} max={90} value={form.cancelAfterDays} placeholder={t("ticketSettings.never")} onChange={(e) => set({ cancelAfterDays: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
+        </label>
+      </div>
+      <p className="text-[12px] text-ink-secondary">{t("ticketSettings.unpaidHint")}</p>
     </section>
   );
   const portalPart = (

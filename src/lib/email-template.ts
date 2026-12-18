@@ -16,6 +16,7 @@ import {
   TICKET_ORDER_PURPOSE_KEY,
   TICKET_SEND_PURPOSE_KEY,
   TICKET_CANCEL_PURPOSE_KEY,
+  TICKET_REMINDER_PURPOSE_KEY,
   TICKET_DOCUMENT_PURPOSE_KEY,
   isCustomPurpose,
   isTicketPurpose,
@@ -64,6 +65,23 @@ platba za objednávku č. {{order_number}} dorazila, děkujeme. V příloze pos�
 {{event_name}}, {{event_date}}, {{event_place}}
 
 Těšíme se na vás.
+{{signature}}`,
+  },
+  [TICKET_REMINDER_PURPOSE_KEY]: {
+    subject: "Připomínka platby – objednávka č. {{order_number}} – {{event_name}}",
+    body: `Dobrý den,
+
+vaši objednávku vstupenek č. {{order_number}} na {{event_name}} ({{order_items}}) zatím nemáme zaplacenou. Pokud jste už platili, děkujeme a tento e-mail prosím ignorujte – platba se k nám může pár dní nést.
+
+Platba převodem:
+Číslo účtu: {{payment_account}}
+Variabilní symbol: {{variable_symbol}}
+Částka: {{order_total}}
+
+{{payment_qr}}
+
+Nezaplacené objednávky po čase rušíme, aby se vstupenky vrátily do prodeje.
+
 {{signature}}`,
   },
   [TICKET_CANCEL_PURPOSE_KEY]: {

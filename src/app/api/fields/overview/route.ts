@@ -1,5 +1,6 @@
 // GET /api/fields/overview?event=<id> -- the Fields Manager's read-only model for one event (phase 2):
 // sources -> fields -> uses, groups, event variables, guardian slots. Admins of a flagged organization only.
+import { TICKET_ORDER_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { buildOverview, countValues } from "@/lib/fields-overview";
@@ -106,7 +107,7 @@ export async function GET(req: NextRequest) {
     organization_name: org.name,
   };
   // Ticket events (2026-11-24): the order / ticket values their e-mails and tickets print (fixed, explained).
-  const ticketVariables = TICKET_VARIABLES.map(([key, label]) => ({ key, label, kind: "code" as const, source: "ticket order", value: null, aliases: [], category: "order" as const, edit: "link" as const, href: `/events/${selected.id}?tab=vstupenky` }));
+  const ticketVariables = TICKET_VARIABLES.map(([key, label]) => ({ key, label, kind: "code" as const, source: "ticket order", value: null, aliases: [], category: "order" as const, edit: "link" as const, href: `/events/${selected.id}?tab=posta#tpl-${TICKET_ORDER_PURPOSE_KEY}` }));
   const variables = event.kind === "public_event" ? ticketVariables : [
     ...CODE_VARIABLES.map((v) => ({ ...v, value: v.key in plain ? plain[v.key] : null })),
     ...LINKED_VARIABLES.map((v) => ({ ...v, value: resolver.linked[v.key] ?? "" })),

@@ -67,13 +67,14 @@ const ORDER_COLUMNS: ExportColumn[] = [
   { key: "paidAt", label: "Zaplaceno" },
   { key: "paidVia", label: "Způsob úhrady" },
   { key: "sentAt", label: "Vstupenky odeslány" },
+  { key: "reminderAt", label: "Připomenuto" },
   { key: "used", label: "U vchodu" },
   { key: "usedTimes", label: "Čas vstupu" },
   { key: "note", label: "Poznámka" },
   { key: "source", label: "Odkud" },
   { key: "cancelledAt", label: "Zrušeno" },
   { key: "sendError", label: "Chyba odeslání" },
-].map((c) => ({ ...c, used: !["source", "cancelledAt", "sendError", "usedTimes"].includes(c.key), group: "orders" }));
+].map((c) => ({ ...c, used: !["source", "cancelledAt", "sendError", "usedTimes", "reminderAt"].includes(c.key), group: "orders" }));
 const ORDER_STATUS = { pending: "čeká na platbu", paid: "zaplaceno", cancelled: "zrušeno" } as const;
 const ORDER_VIA: Record<string, string> = { bank: "banka", manual: "ručně" };
 const ORDER_SOURCE: Record<string, string> = { public: "web", portal: "portál" };
@@ -245,6 +246,7 @@ export async function orderRowsFor(eventId: string, chosen: string[], headers: u
           case "paidAt": return when(o.paidAt);
           case "paidVia": return o.paidVia ? (ORDER_VIA[o.paidVia] ?? o.paidVia) : "";
           case "sentAt": return when(o.ticketsSentAt);
+          case "reminderAt": return when(o.reminderSentAt);
           case "used": return used.length;
           case "usedTimes": return used.map((t) => `${t.seq}: ${scanTime(t.usedAt!)}`).join(", ");
           case "note": return sheetText(o.note ?? "");

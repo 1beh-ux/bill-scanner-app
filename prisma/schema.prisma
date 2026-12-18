@@ -2352,6 +2352,8 @@ model TicketOrder {
   paidVia        String?           @map("paid_via")
   paidByUserId   String?           @map("paid_by_user_id")
   ticketsSentAt  DateTime?         @map("tickets_sent_at")
+  // Payment reminder sent (2026-12-18, Vstupenky -> Platba "připomenout po N dnech"); once per order.
+  reminderSentAt DateTime?         @map("reminder_sent_at")
   // Last send problem (no sender, PDF / Gmail error); null = fine.
   sendError      String?           @map("send_error")
   cancelledAt    DateTime?         @map("cancelled_at")

@@ -95,6 +95,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (sold.some((s) => !categories.some((c) => c.key === s.priceKey))) return NextResponse.json({ error: "type_in_use" }, { status: 400 });
 
   const maxPerOrder = int(b.maxPerOrder, 1, MAX_PER_ORDER_LIMIT);
+  // Unpaid orders (2026-12-18): remind after / cancel after N days; empty = never.
+  const days = (v: unknown, max: number) => (v === null || v === undefined || v === "" ? null : (int(v, 1, max) ?? null));
   const totalCapacity = b.totalCapacity === null ? null : int(b.totalCapacity, 1, 1_000_000);
   const vsPrefix = typeof b.vsPrefix === "string" && /^\d{1,6}$/.test(b.vsPrefix) ? b.vsPrefix : undefined;
   if (maxPerOrder === undefined || totalCapacity === undefined || vsPrefix === undefined) return NextResponse.json({ error: "bad_request" }, { status: 400 });
@@ -119,7 +121,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     where: { id },
     data: {
       priceRules: { categories: categories.map(({ capacity, ...c }) => (capacity ? { ...c, capacity } : c)), schoolYearFrom: "09-01", householdMinMembers: 2 },
-      ticketSettings: { ...readTicketSettings(event.ticketSettings, event.startDate), maxPerOrder, totalCapacity, vsPrefix },
+      ticketSettings: { ...readTicketSettings(event.ticketSettings, event.startDate), maxPerOrder, totalCapacity, vsPrefix, remindAfterDays: days(b.remindAfterDays, 60), cancelAfterDays: days(b.cancelAfterDays, 90) },
       registrationDeadline: deadline ? new Date(deadline) : null,
       location: text(b.location, 300) || null,
       portalInfo: text(b.portalInfo, 2000) || null,
