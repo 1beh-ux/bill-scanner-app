@@ -16,6 +16,8 @@ export type AutomationView = {
   ccRule: CcRule | null;
   emailCc: Record<string, "copy" | "notice">;
   selectFields: { key: string; label: string; options: string[] }[];
+  // Portal events (2026-12-18): the reminder N days after the invitation; counts of who it concerns now.
+  inviteReminder?: { days: number | null; invited: number; due: number; reminded: number } | null;
 };
 
 const card = "rounded-lg border border-mist p-3";
@@ -32,10 +34,12 @@ export default function AutomationSettings({ eventId, t }: { eventId: string; t:
   const [error, setError] = useState<string | null>(null);
   const [newRule, setNewRule] = useState({ condition: "complete", purposeKey: "", sendToExisting: false });
   const [cc, setCc] = useState<CcRule | null>(null);
+  const [inviteDays, setInviteDays] = useState("");
 
   const apply = useCallback((d: AutomationView) => {
     setData(d);
     setCc(d.ccRule);
+    setInviteDays(d.inviteReminder?.days ? String(d.inviteReminder.days) : "");
   }, []);
   useEffect(() => {
     fetch(url)
@@ -151,6 +155,29 @@ export default function AutomationSettings({ eventId, t }: { eventId: string; t:
           <span className="text-[12px] text-ink-secondary">{t("automation.ccPerTemplate")}</span>
         </div>
       </section>
+
+      {/* Invited people who haven't registered (2026-12-18, src/lib/invite-reminder.ts). */}
+      {data.inviteReminder && (
+        <section className={card}>
+          <h3 className="mb-1 text-[15px] font-semibold text-ink">{t("inviteReminder.title")}</h3>
+          <p className="mb-2 text-[12.5px] text-ink-secondary">{t("inviteReminder.hint")}</p>
+          <div className="flex flex-wrap items-center gap-2 text-[13px]">
+            <label className="flex items-center gap-2 text-ink">
+              {t("inviteReminder.after")}
+              <input type="number" min={1} max={90} value={inviteDays} onChange={(e) => setInviteDays(e.target.value)} placeholder={t("ticketSettings.never")} className={input + " w-20"} />
+              {t("inviteReminder.days")}
+            </label>
+            <button type="button" disabled={busy} onClick={() => post({ action: "setInviteReminder", days: inviteDays.trim() ? Number(inviteDays) : null })} className={btn}>
+              {t("common.save")}
+            </button>
+            <a href="#tpl-portal_reminder" className="text-ember hover:underline">{t("inviteReminder.editTemplate")}</a>
+          </div>
+          <p className="mt-2 text-[12.5px] text-ink-secondary">
+            {t("inviteReminder.counts", { invited: String(data.inviteReminder.invited), due: String(data.inviteReminder.due), reminded: String(data.inviteReminder.reminded) })}
+          </p>
+          {!data.hasSender && <p className="mt-1 text-[12.5px] text-amber-700">{t("automation.noSender")}</p>}
+        </section>
+      )}
     </div>
   );
 }

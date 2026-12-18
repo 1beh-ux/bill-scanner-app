@@ -124,8 +124,9 @@ export async function previewPortalEmail(opts: { childId: string; subject: strin
 }
 
 /** Sends the link to every receiving guardian of each target (a missing link is created first). */
-export async function sendPortalLinks(opts: { childIds: string[]; subject: string; body: string; user: User; req: Request; purposeKey?: string }) {
-  const senderEmail = await orgSenderEmail(opts.user);
+// senderEmail / extraVars (2026-12-18): the invitation reminder sends from the event's mailbox, with the event's name.
+export async function sendPortalLinks(opts: { childIds: string[]; subject: string; body: string; user: User; req?: Request; purposeKey?: string; senderEmail?: string; extraVars?: Record<string, string> }) {
+  const senderEmail = opts.senderEmail ?? (await orgSenderEmail(opts.user));
   if (!senderEmail) throw new Error("sender_not_connected");
   const sender = senderIdentity(opts.user, "Tábor");
   const attachments = await templateFiles(opts.user.organizationId, null, opts.purposeKey ?? PORTAL_LINK_PURPOSE_KEY);
@@ -146,7 +147,7 @@ export async function sendPortalLinks(opts: { childIds: string[]; subject: strin
       failed++;
       continue;
     }
-    const v = vars(target, link, opts.user, senderEmail);
+    const v = { ...vars(target, link, opts.user, senderEmail), ...opts.extraVars };
     const subject = substituteVariables(opts.subject, v);
     const body = substituteVariables(opts.body, v);
 // One e-mail for all of a participant's receiving guardians (2026-12-05): all in To as equal

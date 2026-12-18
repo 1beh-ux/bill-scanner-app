@@ -456,6 +456,10 @@ model Event {
   personViews                   Json?          @map("person_views")
   qrMessage                     String?        @map("qr_message")
   emailCc                       Json?          @map("email_cc")
+  // Reminder for invited people who haven't registered (2026-12-18, src/lib/invite-reminder.ts): N days after
+  // their portal invitation / link; null = off.
+  inviteReminderDays            Int?           @map("invite_reminder_days")
+  inviteReminderSends           InviteReminderSend[]
   mailRules                     MailRule[]
   sheetExports                  SheetExport[]
   // Parent portal (docs/registration-portal-spec.md H): "Otevřeno pro přihlášky
@@ -3174,6 +3178,18 @@ model MailRuleSend {
 
   @@id([ruleId, participantId])
   @@map("mail_rule_sends")
+}
+
+// One invitation reminder sent for an event to a person (2026-12-18) -- once per event and person.
+model InviteReminderSend {
+  eventId String   @map("event_id")
+  childId String   @map("child_id")
+  sentAt  DateTime @default(now()) @map("sent_at")
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, childId])
+  @@map("invite_reminder_sends")
 }
 
 // A Google Sheet kept up to date from the app: participants or bills, chosen columns in order; on a schedule

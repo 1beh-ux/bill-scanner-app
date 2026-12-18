@@ -72,6 +72,23 @@ export default function ChildrenPage() {
   // Yearly invitation filters (slice 4 #12); "" = any.
   const [memberYear, setMemberYear] = useState("");
   const [eventId, setEventId] = useState("");
+  // "Pozvaní, nepřihlášení na…" (2026-12-18): an event open in the portal and the people it waits for.
+  const [openEvents, setOpenEvents] = useState<{ id: string; name: string }[]>([]);
+  const [notRegisteredFor, setNotRegisteredFor] = useState("");
+  const [notRegistered, setNotRegistered] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    fetch("/api/people-invited")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setOpenEvents(d.events))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!notRegisteredFor) return;
+    fetch(`/api/people-invited?event=${encodeURIComponent(notRegisteredFor)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setNotRegistered(new Set(d?.invited ?? [])))
+      .catch(() => setNotRegistered(new Set()));
+  }, [notRegisteredFor]);
   const [linkFilter, setLinkFilter] = useState<"" | "yes" | "no">("");
   const [familyFilter, setFamilyFilter] = useState<"" | "yes" | "no">("");
   // Slice 8 #2: the default list hides nobody; inactive people just get a badge.
@@ -203,6 +220,7 @@ export default function ChildrenPage() {
       (who === "all" || (who === "children" ? !c.isAdult : who === "adults" ? c.isAdult && !c.external : c.isAdult && !!c.external)) &&
       (!memberYear || c.participants.some((p) => p.event.kind === "membership" && p.registrationStatus === "accepted" && String(p.event.membershipYear) === memberYear)) &&
       (!eventId || (eventId === NO_EVENTS ? c.participants.length === 0 : c.participants.some((p) => p.event.id === eventId))) &&
+      (!notRegisteredFor || !!notRegistered?.has(c.id)) &&
       yesNo(linkFilter, c.hasLink) &&
       yesNo(familyFilter, !!c.familyId) &&
       (!activeFilter || !c.leftAt === (activeFilter === "active")) &&
@@ -344,6 +362,25 @@ export default function ChildrenPage() {
             </option>
           ))}
         </select>
+        {openEvents.length > 0 && (
+          <select
+            value={notRegisteredFor}
+            onChange={(e) => {
+              setNotRegistered(null);
+              setNotRegisteredFor(e.target.value);
+            }}
+            aria-label={t("people.filterNotRegistered")}
+            title={t("people.filterNotRegisteredHint")}
+            className={inputClassSm + " max-w-64"}
+          >
+            <option value="">{t("people.filterNotRegistered")}</option>
+            {openEvents.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+          </select>
+        )}
         <select value={linkFilter} onChange={(e) => setLinkFilter(e.target.value as typeof linkFilter)} aria-label={t("people.filterLink")} className={inputClassSm}>
           <option value="">{t("people.filterLink")}</option>
           <option value="yes">{t("people.hasLink")}</option>

@@ -115,6 +115,8 @@ export async function sweepAutomation(now = new Date()): Promise<Record<string, 
   for (const e of events) out[e.id] = await runAutomation(e.id);
   const { dueExports, runSheetExport } = await import("@/lib/sheet-export");
   for (const x of await dueExports(now)) out[`export:${x}`] = await runSheetExport(x);
+  // Invited people who haven't registered (2026-12-18): the reminder N days after the invitation.
+  out.inviteReminders = await (await import("@/lib/invite-reminder")).sweepInviteReminders(now).catch((err) => String(err).slice(0, 200));
   // Unpaid ticket orders (2026-12-18): payment reminders and the automatic cancel.
   out.tickets = await (await import("@/lib/tickets-server")).sweepUnpaidOrders(now).catch((err) => String(err).slice(0, 200));
   // The organization's people exports (Lidé database, 2026-12-01) on their schedule too.

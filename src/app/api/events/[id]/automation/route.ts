@@ -14,6 +14,7 @@ import { customTemplatesOf } from "@/lib/custom-email-templates";
 import { BASE_CONDITIONS, baselineMarks, docCondition } from "@/lib/automation";
 import { readCcRule, readEmailCc } from "@/lib/email-cc";
 import { ORDER_CONDITIONS, availableColumns, exportGroups, runSheetExport } from "@/lib/sheet-export";
+import { invitedNotRegistered } from "@/lib/invite-reminder";
 import { documentDisplayName, type DocumentTypeData } from "@/lib/mail-reply-template";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -28,7 +29,7 @@ async function guard(ctx: Ctx): Promise<{ denied: NextResponse } | { eventId: st
 
 async function view(eventId: string) {
   const [event, docs, rules, templates, selectFields, exports, participantColumns, billColumns] = await Promise.all([
-    prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { ccRule: true, emailCc: true, paymentDocTypeId: true, senderEmail: true, kind: true } }),
+    prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { ccRule: true, emailCc: true, paymentDocTypeId: true, senderEmail: true, kind: true, registrationConnected: true, inviteReminderDays: true } }),
     prisma.eventListItem.findMany({ where: { eventId, kind: "document", active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     prisma.mailRule.findMany({ where: { eventId }, orderBy: { createdAt: "asc" }, include: { _count: { select: { sends: true } } } }),
     customTemplatesOf(eventId),
@@ -37,6 +38,9 @@ async function view(eventId: string) {
     availableColumns(eventId, "participants"),
     availableColumns(eventId, "bills"),
   ]);
+  // Invitation reminder (2026-12-18): portal events / membership years only; who it waits for right now.
+  const portalEvent = event.registrationConnected || event.kind === "membership";
+  const invited = portalEvent ? await invitedNotRegistered(eventId, event.inviteReminderDays) : null;
   // Ticket orders (2026-12-18): only events that sell tickets.
   const orderColumns = event.kind === "public_event" ? await availableColumns(eventId, "orders") : null;
   const tracked = docs.filter((d) => !(d.data as DocumentTypeData | null)?.staticAttachment);
@@ -54,6 +58,7 @@ async function view(eventId: string) {
     exports: exports.map((x) => ({ ...x, sheetUrl: x.sheetId ? `https://docs.google.com/spreadsheets/d/${x.sheetId}` : null })),
     columns: { participants: participantColumns, bills: billColumns, ...(orderColumns && { orders: orderColumns }) },
     groups: { participants: exportGroups(participantColumns), bills: exportGroups(billColumns), ...(orderColumns && { orders: exportGroups(orderColumns) }) },
+    inviteReminder: invited && { days: event.inviteReminderDays, invited: invited.invited.length, due: invited.due.length, reminded: invited.reminded },
     orderConditions: orderColumns ? ORDER_CONDITIONS.map((key) => ({ key, label: null })) : [],
   };
 }
@@ -126,6 +131,12 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       const data = { name, kind, columns, headers: Object.keys(headers).length ? headers : Prisma.DbNull, conditions, everyHours, dailyAt, active: b.active !== false, ...(b.sheetUrl !== undefined && { sheetId }) };
       if (typeof b.id === "string") await prisma.sheetExport.updateMany({ where: { id: b.id, eventId }, data });
       else await prisma.sheetExport.create({ data: { eventId, ...data } });
+      break;
+    }
+    case "setInviteReminder": {
+      const days = b.days === null ? null : typeof b.days === "number" && Number.isInteger(b.days) && b.days >= 1 && b.days <= 90 ? b.days : undefined;
+      if (days === undefined || !current.inviteReminder) return bad();
+      await prisma.event.update({ where: { id: eventId }, data: { inviteReminderDays: days } });
       break;
     }
     case "deleteExport":

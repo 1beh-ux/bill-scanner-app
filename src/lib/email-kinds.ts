@@ -16,6 +16,7 @@ import {
   MAIL_HELPER_BULK_STATUS_PURPOSE_KEY,
   MAIL_HELPER_BULK_STATUS_LINK_PURPOSE_KEY,
   MAIL_HELPER_REPLY_PURPOSE_KEY,
+  PORTAL_REMINDER_PURPOSE_KEY,
 } from "@/lib/email-template-purpose-keys";
 
 export type EmailKind = {
@@ -40,7 +41,7 @@ export type EmailKind = {
 export type EmailGroup = "portal" | "registration" | "documents" | "health" | "mail";
 export const EMAIL_GROUP_ORDER: EmailGroup[] = ["portal", "registration", "documents", "health", "mail"];
 const GROUP_BY_ID: Record<string, EmailGroup> = {
-  portalInvitation: "portal", portalLink: "portal", healthSummary: "health", acceptance: "registration", acceptancePortal: "registration",
+  portalInvitation: "portal", portalLink: "portal", inviteReminder: "portal", healthSummary: "health", acceptance: "registration", acceptancePortal: "registration",
   acceptancePage: "registration", membershipOffer: "registration", documentStatus: "documents", documentStatusLink: "documents", mailReply: "mail",
 };
 export const emailGroupOf = (k: { id: string }): EmailGroup => GROUP_BY_ID[k.id] ?? "mail";
@@ -56,6 +57,8 @@ export const EMAIL_KINDS: EmailKind[] = [
   { purposeKey: PARTICIPANT_OPEN_EMAIL_PURPOSE_KEY, id: "blank", launch: "compose", module: "roster", noTemplate: true },
   { purposeKey: PORTAL_INVITATION_PURPOSE_KEY, id: "portalInvitation", launch: "portal", module: "roster", orgOnly: true },
   { purposeKey: PORTAL_LINK_PURPOSE_KEY, id: "portalLink", launch: "portal", module: "roster", orgOnly: true },
+  // Sent automatically to invited people who haven't registered (Pošta → Automatizace, src/lib/invite-reminder.ts).
+  { purposeKey: PORTAL_REMINDER_PURPOSE_KEY, id: "inviteReminder", launch: "elsewhere", launchHref: (id) => `/events/${id}?tab=posta#tpl-automatizace`, module: "roster", when: "portal" },
   { purposeKey: PARENT_SUMMARY_PURPOSE_KEY, id: "healthSummary", launch: "elsewhere", launchHref: (id) => `/events/${id}/health/send-summaries`, module: "health" },
   { purposeKey: REGISTRATION_ACCEPTANCE_PURPOSE_KEY, id: "acceptance", launch: "elsewhere", launchHref: (id) => `/events/${id}/participants`, module: "roster", when: "noPortal" },
   { purposeKey: REGISTRATION_ACCEPTANCE_PORTAL_PURPOSE_KEY, id: "acceptancePortal", launch: "elsewhere", launchHref: (id) => `/events/${id}/participants`, module: "roster", when: "portal" },

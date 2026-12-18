@@ -10,6 +10,7 @@ import {
   PARTICIPANT_OPEN_EMAIL_PURPOSE_KEY,
   PORTAL_LINK_PURPOSE_KEY,
   PORTAL_INVITATION_PURPOSE_KEY,
+  PORTAL_REMINDER_PURPOSE_KEY,
   TICKET_ORDER_PURPOSE_KEY,
   TICKET_SEND_PURPOSE_KEY,
   TICKET_CANCEL_PURPOSE_KEY,
@@ -89,6 +90,7 @@ const VARIABLES_BY_PURPOSE: Record<string, readonly string[]> = {
   [PORTAL_LINK_PURPOSE_KEY]: ["child_name", "portal_link", "sender_email", "sender_name", "signature", ...ORG_VARS],
   // Yearly invitation (slice 4 #12): same variables as the link e-mail.
   [PORTAL_INVITATION_PURPOSE_KEY]: ["child_name", "portal_link", "sender_email", "sender_name", "signature", ...ORG_VARS],
+  [PORTAL_REMINDER_PURPOSE_KEY]: ["child_name", "event_name", "registration_deadline", "portal_link", "sender_email", "sender_name", "signature", ...ORG_VARS],
   [TICKET_ORDER_PURPOSE_KEY]: [...ORDER_VARS, ...PAYMENT_VARS],
   [TICKET_SEND_PURPOSE_KEY]: [...ORDER_VARS, ...PAYMENT_VARS],
   [TICKET_CANCEL_PURPOSE_KEY]: [...ORDER_VARS, ...PAYMENT_VARS],
@@ -165,6 +167,16 @@ const DUMMY_VALUES_BY_PURPOSE: Record<string, Record<string, string>> = {
   [PORTAL_INVITATION_PURPOSE_KEY]: {
     organization_name: "Turistický oddíl Sluníčko",
     child_name: "Anna Nováková",
+    portal_link: "https://example.com/p/…",
+    sender_email: "tabor@example.com",
+    sender_name: "Pavel",
+    signature: "S pozdravem\nPavel, hlavní vedoucí",
+  },
+  [PORTAL_REMINDER_PURPOSE_KEY]: {
+    organization_name: "Turistický oddíl Sluníčko",
+    child_name: "Anna Nováková",
+    event_name: "Členství 2027",
+    registration_deadline: "31. 1. 2027",
     portal_link: "https://example.com/p/…",
     sender_email: "tabor@example.com",
     sender_name: "Pavel",

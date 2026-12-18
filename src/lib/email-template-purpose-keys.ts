@@ -36,6 +36,8 @@ export const PORTAL_LINK_PURPOSE_KEY = "portal_link";
 // #12): the same send as PORTAL_LINK, another org template to pick on the
 // compose page. Editable at Šablony -> Zdraví -> E-mail.
 export const PORTAL_INVITATION_PURPOSE_KEY = "portal_invitation";
+// Reminder for invited people who haven't registered for an event yet (2026-12-18, src/lib/invite-reminder.ts).
+export const PORTAL_REMINDER_PURPOSE_KEY = "portal_reminder";
 // Own e-mail templates (organization or event): any name, sent from Poslat e-mail
 // to picked participants like the open e-mail -- same variables, same send.
 export const CUSTOM_PURPOSE_PREFIX = "custom_";

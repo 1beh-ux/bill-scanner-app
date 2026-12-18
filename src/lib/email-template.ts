@@ -13,6 +13,7 @@ import {
   PARTICIPANT_OPEN_EMAIL_PURPOSE_KEY,
   PORTAL_LINK_PURPOSE_KEY,
   PORTAL_INVITATION_PURPOSE_KEY,
+  PORTAL_REMINDER_PURPOSE_KEY,
   TICKET_ORDER_PURPOSE_KEY,
   TICKET_SEND_PURPOSE_KEY,
   TICKET_CANCEL_PURPOSE_KEY,
@@ -125,6 +126,21 @@ posíláme odkaz do portálu rodičů pro {{child_name}}:
 V portálu uvidíte údaje dítěte, můžete je opravit a přihlásit dítě na akce, které jsou právě otevřené. Při prvním otevření budete požádáni o datum narození dítěte. Odkaz prosím nikomu dalšímu neposílejte.
 
 S pozdravem
+{{signature}}`,
+  },
+  // Reminder for invited people who haven't registered (2026-12-18, src/lib/invite-reminder.ts).
+  [PORTAL_REMINDER_PURPOSE_KEY]: {
+    subject: "Připomínka: přihláška na {{event_name}} – {{child_name}}",
+    body: `Dobrý den,
+
+před časem jsme vám poslali odkaz do našeho rodinného portálu. Přihlášku na {{event_name}} pro {{child_name}} u nás zatím nemáme.{{#registration_deadline}} Přihlásit se můžete do {{registration_deadline}}.{{/registration_deadline}}
+
+Přihlásit se můžete tady:
+
+{{portal_link}}
+
+Pokud se tentokrát nezúčastníte, tento e-mail prosím ignorujte.
+
 {{signature}}`,
   },
   // Yearly invitation / onboarding existing people (slice 4 #12) -- same send as the link.
@@ -322,7 +338,7 @@ export function modulesForEmailPurpose(purposeKey: string): ModuleKey[] {
     purposeKey === REGISTRATION_ACCEPTANCE_PURPOSE_KEY ||
     purposeKey === REGISTRATION_ACCEPTANCE_PAGE_PURPOSE_KEY ||
     purposeKey === REGISTRATION_ACCEPTANCE_PORTAL_PURPOSE_KEY ||
-    purposeKey === MEMBERSHIP_OFFER_PURPOSE_KEY || purposeKey === PARTICIPANT_OPEN_EMAIL_PURPOSE_KEY || isCustomPurpose(purposeKey)) return ["participants", "health", "mail"];
+    purposeKey === MEMBERSHIP_OFFER_PURPOSE_KEY || purposeKey === PARTICIPANT_OPEN_EMAIL_PURPOSE_KEY || purposeKey === PORTAL_REMINDER_PURPOSE_KEY || isCustomPurpose(purposeKey)) return ["participants", "health", "mail"];
   return ["health"];
 }
 
