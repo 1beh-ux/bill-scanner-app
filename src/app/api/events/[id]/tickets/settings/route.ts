@@ -66,6 +66,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json(await view(id));
   }
 
+  // The orders list's columns (Sloupce, 2026-12-18): ordered keys, or null = the default ones.
+  if (b.listColumns !== undefined) {
+    const listColumns = Array.isArray(b.listColumns) ? b.listColumns.filter((k): k is string => typeof k === "string") : null;
+    await prisma.event.update({ where: { id }, data: { ticketSettings: { ...readTicketSettings(event.ticketSettings, event.startDate), listColumns } } });
+    return NextResponse.json(await view(id));
+  }
+
   // Google Doc ticket template on its own (a link or an id; "" = back to the text template).
   if (typeof b.docTemplate === "string") {
     const docTemplate = b.docTemplate.trim() ? extractGoogleDocId(b.docTemplate) : null;

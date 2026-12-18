@@ -20,6 +20,8 @@ export type TicketSettings = {
   // Unpaid orders (2026-12-18): the reminder e-mail N days after ordering, cancel after M days; null = never.
   remindAfterDays: number | null;
   cancelAfterDays: number | null;
+  // The orders list's columns in order (2026-12-18, Sloupce); null = the default ones.
+  listColumns: string[] | null;
 };
 
 // Public ticket form texts an event may reword (Nastavení akce -> Vstupenky -> Texty na webu), in screen order.
@@ -71,6 +73,7 @@ export function readTicketSettings(raw: unknown, eventStart: Date): TicketSettin
     texts: readTexts(o.texts),
     remindAfterDays: int(o.remindAfterDays, 1, 60),
     cancelAfterDays: int(o.cancelAfterDays, 1, 90),
+    listColumns: Array.isArray(o.listColumns) ? o.listColumns.filter((k): k is string => typeof k === "string" && k.length <= 80).slice(0, 60) : null,
   };
 }
 

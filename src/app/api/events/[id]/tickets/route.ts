@@ -25,7 +25,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     prisma.ticketOrder.findMany({
       where: { eventId },
       orderBy: { number: "desc" },
-      include: { tickets: { select: { seq: true, priceLabel: true, usedAt: true }, orderBy: { seq: "asc" } } },
+      include: { tickets: { select: { seq: true, priceKey: true, priceLabel: true, usedAt: true }, orderBy: { seq: "asc" } } },
     }),
     soldCounts(eventId),
     doorCounts(eventId),
@@ -52,12 +52,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     bankCheck: event.bankCheckEnabled && !!event.bankAccountId,
     types: types.map((t) => ({ ...t, sold: sold[t.key] ?? 0, paid: paidTickets.find((p) => p.priceKey === t.key)?._count ?? 0, left: left.perType[t.key] })),
     totalCapacity: settings.totalCapacity,
+    // Sloupce (2026-12-18): the list's own columns, null = default.
+    listColumns: settings.listColumns,
     totalLeft: left.total,
     door,
     // publicToken is the buyer's own status link -- not shown here.
     // The event's own ticket-form fields (Pole): labels + each order's answers as text.
     fields: fields.map((f) => ({ key: f.key, label: f.label })),
-    orders: orders.map(({ tickets, ...o }) => ({ ...o, fieldValues: ticketFieldVars(fields, o.fieldValues as Record<string, unknown> | null), publicToken: undefined, ticketCount: tickets.length, usedCount: tickets.filter((t) => t.usedAt).length, scans: tickets.filter((t) => t.usedAt).map((t) => ({ seq: t.seq, priceLabel: t.priceLabel, usedAt: t.usedAt!.toISOString() })) })),
+    orders: orders.map(({ tickets, ...o }) => ({ ...o, fieldValues: ticketFieldVars(fields, o.fieldValues as Record<string, unknown> | null), publicToken: undefined, ticketCount: tickets.length, perType: Object.fromEntries(types.map((ty) => [ty.key, tickets.filter((x) => x.priceKey === ty.key).length])), usedCount: tickets.filter((t) => t.usedAt).length, scans: tickets.filter((t) => t.usedAt).map((t) => ({ seq: t.seq, priceLabel: t.priceLabel, usedAt: t.usedAt!.toISOString() })) })),
     review: review.map((m) => ({ ...m, amount: Number(m.amount) })),
   });
 }

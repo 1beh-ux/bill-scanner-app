@@ -6,6 +6,8 @@ import { useTranslations } from "@/lib/i18n";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { driveErrorText } from "@/lib/drive-error-messages";
 import { itemsLine, scanTime, type OrderItem } from "@/lib/tickets";
+import ColumnPicker from "@/components/ColumnPicker";
+import { useTableFilter, type FilterCol } from "@/components/TableFilter";
 
 // Vstupenky -> Objednávky (docs/public-event-tickets-spec.md): sales per price type, the door count,
 // every order with its state and actions (paid by hand, send again, PDF, cancel), the CSV export and
@@ -26,6 +28,9 @@ type Order = {
   paidAt: string | null;
   paidVia: string | null;
   ticketsSentAt: string | null;
+  reminderSentAt?: string | null;
+  cancelledAt?: string | null;
+  perType?: Record<string, number>;
   sendError: string | null;
   note: string | null;
   fieldValues?: Record<string, string>;
@@ -43,6 +48,7 @@ type Data = {
   door: { paid: number; used: number };
   orders: Order[];
   fields?: { key: string; label: string }[];
+  listColumns?: string[] | null;
   review: { id: string; bookedAt: string; amount: number; variableSymbol: string | null; counterName: string | null; message: string | null; reason: string | null; ticketOrderId: string | null }[];
 };
 
@@ -101,12 +107,81 @@ export default function TicketOrdersPage({ params }: { params: Promise<{ id: str
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const shown = useMemo(() => {
+  const searched = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (data?.orders ?? []).filter(
       (o) => (filter === "all" || (filter === "entered" ? o.usedCount > 0 : o.status === filter)) && (!q || [o.buyerName, o.email, o.phone ?? "", o.variableSymbol, String(o.number)].some((x) => x.toLowerCase().includes(q)))
     );
   }, [data, filter, query]);
+
+  // Columns (2026-12-18): the same Sloupce + Excel-like sort / filter as Účastníci, Zdraví and Lidé.
+  // text = what the filter offers and the default sort; sort = a better sort value (numbers, dates).
+  type Col = { key: string; label: string; cell: (o: Order) => React.ReactNode; text: (o: Order) => string; sort?: (o: Order) => string | number | null };
+  const dash = (v: string | null | undefined) => v || "—";
+  const cols: Col[] = [
+    { key: "number", label: t("tickets.colNumber"), text: (o) => String(o.number), sort: (o) => o.number, cell: (o) => (
+      <>
+        {o.number}
+        <div className="text-[12px] text-ink-secondary">{when(o.createdAt)}</div>
+        {o.source === "portal" && <div className="text-[11px] text-ink-secondary">{t("tickets.fromPortal")}</div>}
+      </>
+    ) },
+    { key: "createdAt", label: t("tickets.colCreated"), text: (o) => when(o.createdAt), sort: (o) => o.createdAt, cell: (o) => when(o.createdAt) },
+    { key: "buyer", label: t("tickets.colBuyer"), text: (o) => o.buyerName, cell: (o) => (
+      <>
+        {o.buyerName}
+        <div className="text-[12px] text-ink-secondary">
+          {o.email}
+          {o.phone && ` · ${o.phone}`}
+        </div>
+        {o.note && <div className="text-[12px] italic text-ink-secondary">{o.note}</div>}
+      </>
+    ) },
+    { key: "email", label: t("tickets.colEmail"), text: (o) => o.email, cell: (o) => o.email },
+    { key: "phone", label: t("tickets.colPhone"), text: (o) => dash(o.phone), cell: (o) => dash(o.phone) },
+    { key: "items", label: t("tickets.colItems"), text: (o) => itemsLine(o.items), cell: (o) => <span className="text-[13px]">{itemsLine(o.items)}</span> },
+    { key: "count", label: t("tickets.colCount"), text: (o) => String(o.ticketCount), sort: (o) => o.ticketCount, cell: (o) => o.ticketCount },
+    ...(data?.types ?? []).map((ty): Col => ({ key: `t:${ty.key}`, label: ty.label, text: (o) => String(o.perType?.[ty.key] ?? 0), sort: (o) => o.perType?.[ty.key] ?? 0, cell: (o) => o.perType?.[ty.key] ?? 0 })),
+    { key: "total", label: t("tickets.colTotal"), text: (o) => `${o.totalCzk} Kč`, sort: (o) => o.totalCzk, cell: (o) => (
+      <span className="whitespace-nowrap">
+        {o.totalCzk} Kč<div className="text-[12px] text-ink-secondary">VS {o.variableSymbol}</div>
+      </span>
+    ) },
+    { key: "vs", label: "VS", text: (o) => o.variableSymbol, cell: (o) => o.variableSymbol },
+    { key: "status", label: t("tickets.colStatus"), text: (o) => t(`tickets.status.${o.status}`), cell: (o) => (
+      <>
+        <span className={"whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] " + STATUS_STYLE[o.status]}>{t(`tickets.status.${o.status}`)}</span>
+        {o.paidAt && <div className="mt-1 text-[12px] text-ink-secondary">{t(o.paidVia === "bank" ? "tickets.paidBank" : "tickets.paidManual", { when: when(o.paidAt) })}</div>}
+        {o.ticketsSentAt && <div className="text-[12px] text-pine">{t("tickets.sent", { when: when(o.ticketsSentAt) })}</div>}
+        {o.reminderSentAt && o.status === "pending" && <div className="text-[12px] text-amber-700">{t("tickets.reminded", { when: when(o.reminderSentAt) })}</div>}
+        {o.sendError && <div className="text-[12px] text-red-600 [overflow-wrap:anywhere]">{t("tickets.sendFailed", { error: o.sendError })}</div>}
+      </>
+    ) },
+    { key: "paidAt", label: t("tickets.colPaidAt"), text: (o) => dash(when(o.paidAt)), sort: (o) => o.paidAt, cell: (o) => dash(when(o.paidAt)) },
+    { key: "paidVia", label: t("tickets.colPaidVia"), text: (o) => (o.paidVia ? t(`tickets.via.${o.paidVia}`) : "—"), cell: (o) => (o.paidVia ? t(`tickets.via.${o.paidVia}`) : "—") },
+    { key: "sentAt", label: t("tickets.colSent"), text: (o) => dash(when(o.ticketsSentAt)), sort: (o) => o.ticketsSentAt, cell: (o) => dash(when(o.ticketsSentAt)) },
+    { key: "reminderAt", label: t("tickets.colReminded"), text: (o) => dash(when(o.reminderSentAt ?? null)), sort: (o) => o.reminderSentAt ?? null, cell: (o) => dash(when(o.reminderSentAt ?? null)) },
+    { key: "door", label: t("tickets.colDoor"), text: (o) => `${o.usedCount} / ${o.ticketCount}`, sort: (o) => o.usedCount, cell: (o) => (
+      <span className="whitespace-nowrap">
+        {o.usedCount} / {o.ticketCount}
+        {/* Each ticket that went through the door, to the second. */}
+        {o.scans.map((sc) => (
+          <div key={sc.seq} className="text-[11.5px] text-ink-secondary">
+            {t("tickets.scanLine", { seq: String(sc.seq), type: sc.priceLabel, when: scanTime(sc.usedAt) })}
+          </div>
+        ))}
+      </span>
+    ) },
+    { key: "note", label: t("tickets.colNote"), text: (o) => dash(o.note), cell: (o) => dash(o.note) },
+    { key: "source", label: t("tickets.colSource"), text: (o) => t(o.source === "portal" ? "tickets.fromPortal" : "tickets.fromWeb"), cell: (o) => t(o.source === "portal" ? "tickets.fromPortal" : "tickets.fromWeb") },
+    // The event's own ticket-form fields (Pole).
+    ...(data?.fields ?? []).map((f): Col => ({ key: `f:${f.key}`, label: f.label, text: (o) => dash(o.fieldValues?.[f.key]), cell: (o) => dash(o.fieldValues?.[f.key]) })),
+  ];
+  const defaultKeys = ["number", "buyer", "items", "total", "status", "door", ...(data?.fields ?? []).map((f) => `f:${f.key}`)];
+  const shownCols = (data?.listColumns?.length ? data.listColumns : defaultKeys).map((k) => cols.find((c) => c.key === k)).filter((c): c is Col => !!c);
+  const filterCols: FilterCol<Order>[] = cols.map((c) => ({ key: c.key, text: c.text, sort: c.sort }));
+  const table = useTableFilter(searched, filterCols, `ticketOrdersFilter:${id}`, t);
+  const shown = table.rows;
 
   async function act(o: Order, action: "pay" | "cancel" | "resend" | "resend_order") {
     const message = {
@@ -220,7 +295,33 @@ export default function TicketOrdersPage({ params }: { params: Promise<{ id: str
             {t(`tickets.status.${s}`)} ({count(s)})
           </button>
         ))}
+        {table.active > 0 && (
+          <button type="button" onClick={table.clear} className="text-[13px] text-ember hover:underline">
+            {t("healthPage.clearFilters", { n: String(table.active) })}
+          </button>
+        )}
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("tickets.search")} className="ml-auto w-56 rounded-lg border border-mist bg-paper px-3 py-1.5 text-[13px]" />
+        {role === "admin" && (
+          <ColumnPicker
+            options={cols.map((c) => ({ key: c.key, label: c.label }))}
+            shown={shownCols.map((c) => c.key)}
+            labels={{
+              button: t("participantsPage.columnsButton"),
+              title: t("participantsPage.columnsPickerTitle"),
+              dragHint: t("participantsPage.columnsDragHint"),
+              notShown: t("participantsPage.columnsNotShown"),
+              reset: t("tickets.columnsReset"),
+            }}
+            onSave={async (keys) => {
+              await fetch(`/api/events/${id}/tickets/settings`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ listColumns: keys }) });
+              await load();
+            }}
+            onReset={async () => {
+              await fetch(`/api/events/${id}/tickets/settings`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ listColumns: null }) });
+              await load();
+            }}
+          />
+        )}
       </div>
 
       {shown.length === 0 ? (
@@ -230,55 +331,18 @@ export default function TicketOrdersPage({ params }: { params: Promise<{ id: str
           <table className="w-full border-collapse">
             <thead>
               <tr className="border-b border-mist text-left text-[12px] text-ink-secondary">
-                <th className="p-2 font-medium">{t("tickets.colNumber")}</th>
-                <th className="p-2 font-medium">{t("tickets.colBuyer")}</th>
-                <th className="p-2 font-medium">{t("tickets.colItems")}</th>
-                <th className="p-2 font-medium">{t("tickets.colTotal")}</th>
-                <th className="p-2 font-medium">{t("tickets.colStatus")}</th>
-                <th className="p-2 font-medium">{t("tickets.colDoor")}</th>
+                {shownCols.map((c) => (
+                  <th key={c.key} className="p-2 font-medium">{table.header(c.key, c.label)}</th>
+                ))}
                 <th className="p-2"></th>
               </tr>
             </thead>
             <tbody>
               {shown.map((o) => (
                 <tr key={o.id} className="border-b border-mist/60 align-top text-[14px]">
-                  <td className="whitespace-nowrap p-2 text-ink">
-                    {o.number}
-                    <div className="text-[12px] text-ink-secondary">{when(o.createdAt)}</div>
-                    {o.source === "portal" && <div className="text-[11px] text-ink-secondary">{t("tickets.fromPortal")}</div>}
-                  </td>
-                  <td className="p-2 text-ink [overflow-wrap:anywhere]">
-                    {o.buyerName}
-                    <div className="text-[12px] text-ink-secondary">
-                      {o.email}
-                      {o.phone && ` · ${o.phone}`}
-                    </div>
-                    {o.note && <div className="text-[12px] italic text-ink-secondary">{o.note}</div>}
-                    {(data?.fields ?? []).filter((f) => o.fieldValues?.[f.key]).map((f) => (
-                      <div key={f.key} className="text-[12px] text-ink-secondary">
-                        {f.label}: <span className="text-ink">{o.fieldValues![f.key]}</span>
-                      </div>
-                    ))}
-                  </td>
-                  <td className="p-2 text-[13px] text-ink">{itemsLine(o.items)}</td>
-                  <td className="whitespace-nowrap p-2 text-ink">
-                    {o.totalCzk} Kč<div className="text-[12px] text-ink-secondary">VS {o.variableSymbol}</div>
-                  </td>
-                  <td className="p-2">
-                    <span className={"whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] " + STATUS_STYLE[o.status]}>{t(`tickets.status.${o.status}`)}</span>
-                    {o.paidAt && <div className="mt-1 text-[12px] text-ink-secondary">{t(o.paidVia === "bank" ? "tickets.paidBank" : "tickets.paidManual", { when: when(o.paidAt) })}</div>}
-                    {o.ticketsSentAt && <div className="text-[12px] text-pine">{t("tickets.sent", { when: when(o.ticketsSentAt) })}</div>}
-                    {o.sendError && <div className="text-[12px] text-red-600 [overflow-wrap:anywhere]">{t("tickets.sendFailed", { error: o.sendError })}</div>}
-                  </td>
-                  <td className="whitespace-nowrap p-2 text-ink">
-                    {o.usedCount} / {o.ticketCount}
-                    {/* Each ticket that went through the door, to the second. */}
-                    {o.scans.map((s) => (
-                      <div key={s.seq} className="text-[11.5px] text-ink-secondary">
-                        {t("tickets.scanLine", { seq: String(s.seq), type: s.priceLabel, when: scanTime(s.usedAt) })}
-                      </div>
-                    ))}
-                  </td>
+                  {shownCols.map((c) => (
+                    <td key={c.key} className="p-2 text-ink [overflow-wrap:anywhere]">{c.cell(o)}</td>
+                  ))}
                   <td className="p-2">
                     <div className="flex flex-wrap justify-end gap-1.5">
                       {o.status === "pending" && (
