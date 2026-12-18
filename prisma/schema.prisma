@@ -1952,6 +1952,9 @@ model Organization {
   @@map("organizations")
   // The one person view (2026-11-30, src/lib/person-view.ts): the organization's settings per context.
   personViews Json? @map("person_views")
+  // Lidé list columns in order (2026-12-18, Sloupce): "birth" / "events" / "portal" or a field key; null = the
+  // fields with "Ve seznamu Členů" on (memberListColumn) between the own ones.
+  peopleListColumns Json? @map("people_list_columns")
   orgSheetExports OrgSheetExport[]
 }
 

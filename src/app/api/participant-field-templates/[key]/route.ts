@@ -82,6 +82,20 @@ export async function PATCH(
     },
   });
 
+  // Lidé's own column order (Sloupce, 2026-12-18) follows the "Ve seznamu Členů" switch: on = added before the
+  // events column, off = removed. Without an own order the switch alone decides.
+  if (memberListColumn !== undefined && template.organizationId) {
+    const orgId = template.organizationId;
+    const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { peopleListColumns: true } });
+    const cols = Array.isArray(org?.peopleListColumns) ? (org.peopleListColumns as unknown[]).filter((k): k is string => typeof k === "string") : null;
+    if (cols) {
+      const without = cols.filter((k) => k !== template.key);
+      const at = without.indexOf("events");
+      const next = memberListColumn ? (at >= 0 ? [...without.slice(0, at), template.key, ...without.slice(at)] : [...without, template.key]) : without;
+      await prisma.organization.update({ where: { id: orgId }, data: { peopleListColumns: next } });
+    }
+  }
+
   return NextResponse.json(template);
 }
 

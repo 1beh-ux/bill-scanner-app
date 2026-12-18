@@ -11,6 +11,8 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import PendingChanges, { type PendingChange } from "@/components/children/PendingChanges";
 import Families from "@/components/children/Families";
 import { copyPortalLink, familyTarget, portalComposeHref } from "@/components/children/portal-link";
+import ColumnPicker from "@/components/ColumnPicker";
+import { useTableFilter, type FilterCol } from "@/components/TableFilter";
 
 type EventRef = { id: string; name: string; startDate: string; kind: "event" | "membership"; membershipYear: number | null };
 type ChildRow = {
@@ -36,7 +38,9 @@ type FilterField = { key: string; label: string; fieldType: string; options: str
 // One field filter: equals a value (choice / yes-no), or filled / empty. Several = all must hold.
 type FieldFilter = { key: string; op: "eq" | "filled" | "empty"; value?: string };
 type UnlinkedRow = { id: string; name: string; dateOfBirth: string | null; event: EventRef };
-type Data = { filterFields?: FilterField[]; columns: { key: string; label: string; calc?: { kind: string; from: string } }[]; children: ChildRow[]; unlinked: UnlinkedRow[]; duplicates: string[][]; pendingChanges: PendingChange[] };
+type ColumnDef = { key: string; label: string; calc?: { kind: string; from: string } };
+// listColumns (2026-12-18, Sloupce): the columns after the name in order -- "birth" / "events" / "portal" or a field key.
+type Data = { filterFields?: FilterField[]; columns: ColumnDef[]; listColumns?: string[]; columnOptions?: ColumnDef[]; children: ChildRow[]; unlinked: UnlinkedRow[]; duplicates: string[][]; pendingChanges: PendingChange[] };
 
 const inputClassSm =
   "rounded-lg border border-mist bg-paper-2 px-2.5 py-1.5 text-[13px] text-ink focus:outline-none focus:ring-1 focus:ring-ember";
@@ -209,6 +213,24 @@ export default function ChildrenPage() {
         return isYesNo(f.key) ? (toBoolean(v, null) === "true") === (f.value === "true") : v === f.value;
       })
   );
+  // Sort + filter per column (2026-12-18): the same as Účastníci / Zdraví / Objednávky.
+  const fieldText = (c: ChildRow, key: string) => (c.columns[key] === "true" ? "Ano" : c.columns[key] === "false" ? "Ne" : c.columns[key] || "—");
+  const eventsText = (c: ChildRow) => c.participants.map((p) => (p.event.kind === "membership" ? t("children.membershipChip", { year: String(p.event.membershipYear ?? "?") }) : p.event.name)).join(", ") || "—";
+  const portalText = (c: ChildRow) => (c.family ? t("families.memberOf", { name: c.family.name }) : c.hasPortalLink ? t("people.hasLink") : t("people.noLink"));
+  const filterCols: FilterCol<ChildRow>[] = [
+    { key: "name", text: (c) => c.name },
+    { key: "birth", text: (c) => date(c.dateOfBirth), sort: (c) => c.dateOfBirth },
+    { key: "events", text: eventsText, sort: (c) => c.participants.length },
+    { key: "portal", text: portalText },
+    ...(data?.columnOptions ?? data?.columns ?? []).map((col) => ({ key: `f:${col.key}`, text: (c: ChildRow) => fieldText(c, col.key) })),
+  ];
+  const table = useTableFilter(listed, filterCols, "lideListFilter", t);
+  const rows = table.rows;
+  const shownKeys = data?.listColumns ?? ["birth", ...(data?.columns ?? []).map((c) => c.key), "events", "portal"];
+  const ownLabel: Record<string, string> = { birth: t("children.colBirth"), events: t("children.colEvents"), portal: t("childProfile.colPortal") };
+  const colDef = (k: string) => (data?.columnOptions ?? data?.columns ?? []).find((c) => c.key === k);
+  const shownCols = shownKeys.filter((k) => ownLabel[k] || colDef(k));
+
   // Filter choices from the people's own registrations.
   const allEvents = [...new Map((data?.children ?? []).flatMap((c) => c.participants.map((p) => [p.event.id, p.event] as const))).values()].sort((a, b) => b.startDate.localeCompare(a.startDate));
   const memberYears = [...new Set(allEvents.flatMap((e) => (e.kind === "membership" && e.membershipYear ? [e.membershipYear] : [])))].sort((a, b) => b - a);
@@ -454,7 +476,31 @@ export default function ChildrenPage() {
 
           <section>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[15px] font-semibold text-ink">{t("children.listTitle", { count: String(listed.length) })}</h2>
+              <h2 className="text-[15px] font-semibold text-ink">{t("children.listTitle", { count: String(rows.length) })}</h2>
+              {table.active > 0 && (
+                <button type="button" onClick={table.clear} className="text-[13px] text-ember hover:underline">
+                  {t("healthPage.clearFilters", { n: String(table.active) })}
+                </button>
+              )}
+              <ColumnPicker
+                options={[...Object.entries(ownLabel).map(([key, label]) => ({ key, label })), ...(data.columnOptions ?? data.columns).map((c) => ({ key: c.key, label: c.label }))]}
+                shown={shownCols}
+                labels={{
+                  button: t("participantsPage.columnsButton"),
+                  title: t("participantsPage.columnsPickerTitle"),
+                  dragHint: t("participantsPage.columnsDragHint"),
+                  notShown: t("participantsPage.columnsNotShown"),
+                  reset: t("tickets.columnsReset"),
+                }}
+                onSave={async (keys) => {
+                  await fetch("/api/people-list-columns", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keys }) });
+                  await load();
+                }}
+                onReset={async () => {
+                  await fetch("/api/people-list-columns", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keys: null }) });
+                  await load();
+                }}
+              />
               {selected.size > 0 && (
                 <button onClick={removeSelected} disabled={busy} title={t("people.deleteHint")} className={btn + " text-red-600"}>
                   {t("people.deleteSelected", { count: String(selected.size) })}
@@ -484,7 +530,7 @@ export default function ChildrenPage() {
                 </button>
               )}
             </div>
-            {listed.length === 0 ? (
+            {rows.length === 0 ? (
               <p className="text-[13px] text-ink-secondary">{t("children.empty")}</p>
             ) : (
               <div className="overflow-x-auto">
@@ -495,21 +541,24 @@ export default function ChildrenPage() {
                         <input
                           type="checkbox"
                           aria-label={t("childProfile.selectAll")}
-                          checked={selected.size > 0 && listed.every((c) => selected.has(c.id))}
-                          onChange={(e) => setSelected(e.target.checked ? new Set(listed.map((c) => c.id)) : new Set())}
+                          checked={selected.size > 0 && rows.every((c) => selected.has(c.id))}
+                          onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((c) => c.id)) : new Set())}
                         />
                       </th>
-                      <th className="p-2 text-[12px] font-medium text-ink-secondary">{t("common.name")}</th>
-                      <th className="p-2 text-[12px] font-medium text-ink-secondary">{t("children.colBirth")}</th>
-                      {data.columns.map((col) => (
-                        <th key={col.key} className="p-2 text-[12px] font-medium text-ink-secondary">{col.label}{col.calc && <CalcMark info={col.calc} t={t} />}</th>
-                      ))}
-                      <th className="p-2 text-[12px] font-medium text-ink-secondary">{t("children.colEvents")}</th>
-                      <th className="p-2 text-[12px] font-medium text-ink-secondary">{t("childProfile.colPortal")}</th>
+                      <th className="p-2 text-[12px] font-medium text-ink-secondary">{table.header("name", t("common.name"))}</th>
+                      {shownCols.map((k) => {
+                        const col = colDef(k);
+                        return (
+                          <th key={k} className="p-2 text-[12px] font-medium text-ink-secondary">
+                            {ownLabel[k] ? table.header(k, ownLabel[k]) : table.header(`f:${k}`, col!.label)}
+                            {col?.calc && <CalcMark info={col.calc} t={t} />}
+                          </th>
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody>
-                    {listed.map((c) => (
+                    {rows.map((c) => (
                         <tr key={c.id} className="border-b border-mist/60 align-top">
                           <td className="p-2">
                             <input type="checkbox" aria-label={c.name} checked={selected.has(c.id)} onChange={() => toggleSelected(c.id)} />
@@ -521,12 +570,13 @@ export default function ChildrenPage() {
                             {c.isAdult && <span className="ml-1.5 rounded bg-paper-2 px-1.5 py-0.5 text-[11px] text-ink-secondary">{t(c.external ? "people.externalBadge" : "people.adult")}</span>}
                             {c.leftAt && <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-700">{t("people.inactive")}</span>}
                           </td>
-                          <td className="p-2 text-[13px] text-ink-secondary">{date(c.dateOfBirth)}</td>
-                          {data.columns.map((col) => (
-                            <td key={col.key} className="p-2 text-[13px] text-ink [overflow-wrap:anywhere]">{c.columns[col.key] === "true" ? "Ano" : c.columns[col.key] === "false" ? "Ne" : c.columns[col.key] || "—"}</td>
-                          ))}
-                          <td className="p-2">{c.participants.map(eventChip)}</td>
-                          <td className="whitespace-nowrap p-2 text-[13px]">
+                          {shownCols.map((k) =>
+                            k === "birth" ? (
+                              <td key={k} className="p-2 text-[13px] text-ink-secondary">{date(c.dateOfBirth)}</td>
+                            ) : k === "events" ? (
+                              <td key={k} className="p-2">{c.participants.map(eventChip)}</td>
+                            ) : k === "portal" ? (
+                              <td key={k} className="whitespace-nowrap p-2 text-[13px]">
                             {/* In a family the link tools are the family's (Rodiny above). */}
                             {c.family ? (
                               <span className="text-ink-secondary">{t("families.memberOf", { name: c.family.name })}</span>
@@ -548,6 +598,10 @@ export default function ChildrenPage() {
                             </>
                             )}
                           </td>
+                            ) : (
+                              <td key={k} className="p-2 text-[13px] text-ink [overflow-wrap:anywhere]">{fieldText(c, k)}</td>
+                            )
+                          )}
                         </tr>
                       ))}
                   </tbody>

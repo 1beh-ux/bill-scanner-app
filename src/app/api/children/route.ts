@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
   }
 
   const eventSelect = { select: { id: true, name: true, startDate: true, kind: true, membershipYear: true } };
-  const [children, unlinked, pending, labels, allTemplates] = await Promise.all([
+  const [children, unlinked, pending, labels, allTemplates, orgRow] = await Promise.all([
     prisma.child.findMany({
       where: { organizationId },
       orderBy: [{ lastName: "asc" }, { name: "asc" }],
@@ -65,9 +65,15 @@ export async function GET(req: NextRequest) {
     profileFieldLabels(organizationId),
     // Šablony -> Účastníci -> "Ve seznamu Členů" (2026-10-27), in the parents' order.
     prisma.participantFieldTemplate.findMany({ where: { organizationId, active: true }, orderBy: [{ portalSortOrder: { sort: "asc", nulls: "last" } }, { label: "asc" }], select: { key: true, label: true, fieldType: true, options: true, memberListColumn: true } }),
+    prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { peopleListColumns: true } }),
   ]);
+  // Sloupce (2026-12-18): the organization's own order of columns ("birth" / "events" / "portal" / a field key),
+  // else the fields with "Ve seznamu Členů" between name + birth date and the events.
+  const saved = Array.isArray(orgRow.peopleListColumns) ? (orgRow.peopleListColumns as unknown[]).filter((k): k is string => typeof k === "string") : null;
+  const optionTemplates = allTemplates.filter((t) => t.fieldType !== "image");
+  const listColumns = saved ?? ["birth", ...allTemplates.filter((t) => t.memberListColumn).map((t) => t.key), "events", "portal"];
   // Calculated columns (2026-11-29) are calculated per person; calc = what from, for the header's mark.
-  const columnTemplates = allTemplates.filter((t) => t.memberListColumn);
+  const columnTemplates = listColumns.map((k) => optionTemplates.find((t) => t.key === k)).filter((t): t is (typeof optionTemplates)[number] => !!t);
   const calcColumns = columnTemplates.filter((t) => t.fieldType === "calculated");
   const columns = columnTemplates.map((t) => ({ key: t.key, label: t.label, ...(t.fieldType === "calculated" && { calc: calcSource(t, allTemplates) }) }));
   // "+ Filtr podle pole" (2026-11-29): every organization field. Choice / yes-no fields carry their value,
@@ -90,6 +96,9 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     // Link = the family's for a family member (slice 4 #12 filter), else the person's own.
     columns,
+    listColumns,
+    // Every field a column can show (Sloupce).
+    columnOptions: optionTemplates.map((t) => ({ key: t.key, label: t.label, ...(t.fieldType === "calculated" && { calc: calcSource(t, allTemplates) }) })),
     filterFields,
     children: children.map(({ portalToken, family, fieldValues, ...c }) => ({
       ...c,
