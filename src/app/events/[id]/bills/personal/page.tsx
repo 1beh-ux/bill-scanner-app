@@ -190,7 +190,7 @@ export default function PersonalBillsPage({ params }: { params: Promise<{ id: st
   }
 
   return (
-    <div className="mx-auto max-w-6xl p-4 md:p-8">
+    <div className="max-w-6xl p-4 md:p-8">
       <h1 className="mb-1 text-[22px] font-semibold text-ink">{t("personalBills.title")}</h1>
       <p className="mb-4 max-w-3xl text-[13px] text-ink-secondary">{t("personalBills.hint")}</p>
 

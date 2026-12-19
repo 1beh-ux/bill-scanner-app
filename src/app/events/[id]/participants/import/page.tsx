@@ -33,7 +33,7 @@ export default function ParticipantImportPage({ params }: { params: Promise<{ id
   if (!roleLoaded || toManager) return <div className="p-8 text-[14px] text-ink-secondary">{t("common.loading")}</div>;
   if (flag)
     return (
-      <div className="mx-auto max-w-7xl p-4 md:p-8">
+      <div className="max-w-7xl p-4 md:p-8">
         <h1 className="mb-3 text-[22px] font-semibold text-ink">{t("nav.participantsImport")}</h1>
         <ImportWizard eventId={eventId} />
       </div>
@@ -90,7 +90,7 @@ function OldParticipantImport({ eventId }: { eventId: string }) {
     key === MATCH_BY_NAME ? t("participantSync.matchByName") : key === REGNUM_TARGET ? t("participantSync.regNumber") : (fields.find((f) => f.key === key)?.label ?? key);
 
   return (
-    <div className="mx-auto max-w-6xl p-4 md:p-8">
+    <div className="max-w-6xl p-4 md:p-8">
       <a href={`/events/${eventId}/participants`} className="text-[13px] text-ink-secondary hover:text-ink">
         ← {t("participantsPage.centralTitle")}
       </a>

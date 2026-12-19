@@ -406,7 +406,7 @@ export default function TravelOrderPage({ params }: { params: Promise<{ id: stri
   const disabled = !draft;
 
   return (
-    <div className="mx-auto max-w-[110rem] p-4 md:p-8">
+    <div className="max-w-[110rem] p-4 md:p-8">
       <a href={`/events/${eventId}/travel-orders`} className="text-[13px] text-ink-secondary hover:text-ink">
         ← {t("travelOrders.title")}
       </a>

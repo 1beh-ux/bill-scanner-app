@@ -51,7 +51,7 @@ export default function EventBudgetPage({
   const noBudgetAtAll = rows.length > 0 && !rows.some((r) => parseFloat(r.budgetAmount || "0") > 0);
 
   return (
-    <div className="mx-auto max-w-5xl p-4 md:p-8">
+    <div className="max-w-5xl p-4 md:p-8">
       <a href={`/events/${id}`} className="text-[13px] text-ink-secondary hover:text-ink">
         ← {t("billsPage.back")}
       </a>

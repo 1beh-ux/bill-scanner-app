@@ -123,7 +123,7 @@ export default function DocumentTemplatePage({ params }: { params: Promise<{ id:
   }
 
   return (
-    <div className="mx-auto max-w-[1280px] p-4 md:p-8">
+    <div className="max-w-[1280px] p-4 md:p-8">
       <a href={`/events/${eventId}?tab=mail`} className="text-[13px] text-ink-secondary hover:text-ink">
         ← {t("templatePreview.back")}
       </a>

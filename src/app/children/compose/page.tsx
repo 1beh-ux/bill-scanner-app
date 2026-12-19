@@ -115,7 +115,7 @@ export default function PortalLinkComposePage() {
   if (outcome) {
     const warn = outcome.failed > 0 || outcome.noRecipients > 0;
     return (
-      <div className="mx-auto max-w-3xl p-4 md:p-8">
+      <div className="max-w-3xl p-4 md:p-8">
         {back}
         <h1 className="mb-4 mt-2 text-[22px] font-semibold text-ink">{t("portalCompose.title")}</h1>
         <p className={"rounded-lg border px-3 py-2 text-[14px] " + (warn ? "border-amber-300 bg-amber-50 text-amber-800" : "border-pine/40 bg-pine/10 text-pine")}>
@@ -126,7 +126,7 @@ export default function PortalLinkComposePage() {
   }
   if (childIds && childIds.length === 0) {
     return (
-      <div className="mx-auto max-w-3xl p-4 md:p-8">
+      <div className="max-w-3xl p-4 md:p-8">
         {back}
         <p className="mt-4 text-[14px] text-ink-secondary">{t("compose.noneSelected")}</p>
       </div>
@@ -135,7 +135,7 @@ export default function PortalLinkComposePage() {
   if (!info) return <div className="p-8 text-[14px] text-ink-secondary">{t("common.loading")}</div>;
 
   return (
-    <div className="mx-auto max-w-7xl p-4 md:p-8">
+    <div className="max-w-7xl p-4 md:p-8">
       {back}
       <h1 className="mb-4 mt-2 text-[22px] font-semibold text-ink">{t("portalCompose.title")}</h1>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

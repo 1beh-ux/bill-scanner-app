@@ -57,7 +57,7 @@ export default function KitchenLibraryPage({ params }: { params: Promise<{ id: s
   if (!meals) return <div className="p-8 text-[14px] text-ink-secondary">{t("common.loading")}</div>;
 
   return (
-    <div className="mx-auto max-w-5xl p-4 md:p-8">
+    <div className="max-w-5xl p-4 md:p-8">
       <h1 className="mb-1 text-[22px] font-semibold text-ink">{t("kitchen.navLibrary")}</h1>
       <p className="mb-4 max-w-3xl text-[13px] text-ink-secondary">{t("kitchen.library.hint")}</p>
       <div className="mb-4 flex flex-wrap gap-2">

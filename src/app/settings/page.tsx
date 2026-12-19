@@ -105,7 +105,7 @@ export default function SettingsPage() {
   if (!roleLoaded || loading) return null;
 
   return (
-    <div className="mx-auto max-w-xl p-4 md:p-8">
+    <div className="max-w-xl p-4 md:p-8">
       <h1 className="mb-6 text-[22px] font-semibold text-ink">{t("nav.personalSettings")}</h1>
 
       {/* SET1 (audit 2026-11-05): four sections -- Vzhled a jazyk · Menu · Google účet · E-maily. */}

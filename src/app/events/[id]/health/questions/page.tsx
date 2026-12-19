@@ -42,7 +42,7 @@ export default function ParentQuestionsPage({ params }: { params: Promise<{ id: 
   const open = (list ?? []).filter((q) => !q.answer).length;
 
   return (
-    <div className="mx-auto max-w-4xl p-4 md:p-8">
+    <div className="max-w-4xl p-4 md:p-8">
       <a href={`/events/${id}/health`} className="text-[13px] text-ink-secondary hover:text-ink">
         ← {t("participantsPage.title")}
       </a>

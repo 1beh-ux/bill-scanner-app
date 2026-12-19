@@ -55,7 +55,7 @@ export default function BankOverviewPage({ params }: { params: Promise<{ id: str
   const docLine = (k: string) => line(t(`bankOverview.doc.${k}`), d.documents[k]?.count ?? 0, d.documents[k]?.sum ?? 0, bills(`payment=${k}`), "bill");
 
   return (
-    <div className="mx-auto max-w-5xl p-4 md:p-8">
+    <div className="max-w-5xl p-4 md:p-8">
       <BankHeader title={t("bankNav.overview")} />
       {d.accounts.length === 0 && (
         <p className="mb-4 text-[14px] text-ink-secondary">

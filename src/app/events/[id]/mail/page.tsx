@@ -146,7 +146,7 @@ export default function MailPage({ params }: { params: Promise<{ id: string }> }
   const selectedMessage = messages.find((m) => m.messageId === selectedMessageId) ?? null;
 
   return (
-    <div className="mx-auto max-w-[1400px] p-4 md:p-8">
+    <div className="max-w-[1400px] p-4 md:p-8">
       <a href={`/events/${eventId}`} className="text-[13px] text-ink-secondary hover:text-ink">
         ← {t("mailPage.backLink")}
       </a>

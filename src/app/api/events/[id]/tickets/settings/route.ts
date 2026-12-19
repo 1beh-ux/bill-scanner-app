@@ -138,9 +138,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     where: { id },
     data: {
       priceRules: { categories: categories.map(({ capacity, ...c }) => (capacity ? { ...c, capacity } : c)), schoolYearFrom: "09-01", householdMinMembers: 2 },
-      ticketSettings: { ...readTicketSettings(event.ticketSettings, event.startDate), maxPerOrder, totalCapacity, vsPrefix, remindAfterDays: days(b.remindAfterDays, 60), cancelAfterDays: days(b.cancelAfterDays, 90) },
+      ticketSettings: { ...readTicketSettings(event.ticketSettings, event.startDate), maxPerOrder, totalCapacity, vsPrefix, remindAfterDays: days(b.remindAfterDays, 60), cancelAfterDays: days(b.cancelAfterDays, 90), ...(typeof b.showLeft === "boolean" && { showLeft: b.showLeft }) },
       registrationDeadline: deadline ? new Date(deadline) : null,
-      location: text(b.location, 300) || null,
+      // Místo konání is edited in Akce now (2026-12-19): only changed here when a caller still sends it.
+      ...(b.location !== undefined && { location: text(b.location, 300) || null }),
       portalInfo: text(b.portalInfo, 2000) || null,
       registrationBankAccountNumber: accountNumber || null,
       registrationBankCode: bankCode || null,

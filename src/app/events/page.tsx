@@ -95,7 +95,7 @@ export default function EventsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl p-4 md:p-8">
+    <div className="max-w-5xl p-4 md:p-8">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[22px] font-semibold text-ink">{t("events.title")}</h1>
         {isAdmin && events.length > 0 && !duplicating && (

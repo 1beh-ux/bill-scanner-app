@@ -50,7 +50,7 @@ export default function VehiclesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl p-4 md:p-8">
+    <div className="max-w-5xl p-4 md:p-8">
       <div className="flex items-center gap-2">
         <h1 className="text-[22px] font-semibold text-ink">{t("vehicles.title")}</h1>
         <HelpLink slug="cestovni-prikazy" />

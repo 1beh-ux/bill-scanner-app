@@ -195,7 +195,7 @@ export default function PaymentSettings({ eventId, event, isAdmin, onSaved, t }:
             {paymentDocTypeId && (
               <div className="flex flex-col gap-1 rounded-lg border border-mist p-2">
                 <label className="flex items-center gap-2 text-[13px] text-ink">
-                  <input type="checkbox" checked={bankCheck} onChange={(e) => setBankCheck(e.target.checked)} disabled={!matchingAccounts.length} className="h-4 w-4 accent-ember" />
+                  <input type="checkbox" checked={bankCheck} onChange={(e) => setBankCheck(e.target.checked)} disabled={!matchingAccounts.length && !bankCheck} className="h-4 w-4 accent-ember" />
                   {t("bankCheck.eventSwitch")}
                 </label>
                 {matchingAccounts.length ? (

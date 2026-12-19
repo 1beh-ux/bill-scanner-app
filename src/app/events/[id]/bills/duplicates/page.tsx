@@ -57,7 +57,7 @@ function Duplicates({ id }: { id: string }) {
 
   const byId = new Map(d?.bills.map((b) => [b.id, b]));
   return (
-    <div className="mx-auto max-w-[1300px] p-4 md:p-8">
+    <div className="max-w-[1300px] p-4 md:p-8">
       <a href={`/events/${id}/bills`} className="text-[13px] text-ink-secondary hover:text-ink">← {t("billsPage.title")}</a>
       <h1 className="mb-1 mt-2 text-[22px] font-semibold text-ink">{t("billDup.title")}</h1>
       <p className="mb-4 text-[13px] text-ink-secondary">{ids ? t("billDup.hintSelected", { count: String(ids.split(",").length) }) : t("billDup.hintAll")}</p>

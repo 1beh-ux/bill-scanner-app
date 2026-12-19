@@ -114,7 +114,7 @@ export default function EventPayersPage({ params }: { params: Promise<{ id: stri
   if (loading) return <div className="p-8 text-[14px] text-ink-secondary">{t("common.loading")}</div>;
 
   return (
-    <div className="mx-auto max-w-4xl p-4 md:p-8">
+    <div className="max-w-4xl p-4 md:p-8">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-[22px] font-semibold text-ink">
           {eventName} — {t("payers.title")} ({payers.length})

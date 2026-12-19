@@ -223,7 +223,7 @@ export default function ComposePage({ params }: { params: Promise<{ id: string }
   if (outcome) {
     const warn = outcome.failedCount > 0 || outcome.documentFailures.length > 0;
     return (
-      <div className="mx-auto max-w-3xl p-4 md:p-8">
+      <div className="max-w-3xl p-4 md:p-8">
         {backLink}
         <h1 className="mb-4 mt-2 text-[22px] font-semibold text-ink">{title}</h1>
         <p className={"rounded-lg border px-3 py-2 text-[14px] " + (warn ? "border-amber-300 bg-amber-50 text-amber-800" : "border-pine/40 bg-pine/10 text-pine")}>
@@ -243,7 +243,7 @@ export default function ComposePage({ params }: { params: Promise<{ id: string }
 
   if (participantIds.length === 0 && recipients !== null) {
     return (
-      <div className="mx-auto max-w-3xl p-4 md:p-8">
+      <div className="max-w-3xl p-4 md:p-8">
         {backLink}
         <p className="mt-4 text-[14px] text-ink-secondary">{t("compose.noneSelected")}</p>
       </div>
@@ -253,7 +253,7 @@ export default function ComposePage({ params }: { params: Promise<{ id: string }
   const shown = view === "template" || !preview ? { subject, body } : preview;
 
   return (
-    <div className="mx-auto max-w-7xl p-4 md:p-8">
+    <div className="max-w-7xl p-4 md:p-8">
       {backLink}
       <h1 className="mb-4 mt-2 text-[22px] font-semibold text-ink">{title}</h1>
 

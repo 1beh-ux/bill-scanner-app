@@ -27,7 +27,7 @@ function redirectToEvent(
         : `${origin}/events/${eventId}?tab=pripojeni&driveConnect=${result}`
       : purpose === "mail"
       ? `${origin}/events/${eventId}/mail?mailConnect=${result}`
-      : `${origin}/events/${eventId}?tab=pripojeni&mailConnect=${result}`;
+      : `${origin}/events/${eventId}?tab=posta&mailConnect=${result}#tpl-schranka`;
   const response = NextResponse.redirect(target);
   response.cookies.delete("mail_oauth_state");
   return response;

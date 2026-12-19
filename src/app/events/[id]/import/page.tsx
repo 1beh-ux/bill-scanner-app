@@ -379,7 +379,7 @@ export default function EventImportPage({
 
   if (done) {
     return (
-      <div className="mx-auto max-w-2xl p-4 md:p-8">
+      <div className="max-w-2xl p-4 md:p-8">
         {error && <p className="mb-4 text-[14px] text-amber-700">{error}</p>}
         <p className="mb-4 text-[14px] text-pine">
           {t("importPage.doneMessage", { count: String(createdBills.length) })}
@@ -395,7 +395,7 @@ export default function EventImportPage({
   }
 
   return (
-    <div className="mx-auto max-w-5xl p-4 md:p-8">
+    <div className="max-w-5xl p-4 md:p-8">
       <a href={`/events/${eventId}/bills`} className="text-[13px] text-ink-secondary hover:text-ink">
         ← {t("billsPage.back")}
       </a>

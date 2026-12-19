@@ -51,7 +51,7 @@ export default function KitchenShoppingPage({ params }: { params: Promise<{ id: 
   if (denied) return <NoAccess />;
   if (!data) return <div className="p-8 text-[14px] text-ink-secondary">{t("common.loading")}</div>;
   return (
-    <div className="mx-auto max-w-4xl p-4 md:p-8">
+    <div className="max-w-4xl p-4 md:p-8">
       <h1 className="mb-1 text-[22px] font-semibold text-ink">
         {t("kitchen.navShopping")} <span className="text-[15px] font-normal text-ink-secondary">· {data.event.name}</span>
       </h1>

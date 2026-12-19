@@ -423,7 +423,7 @@ function UsagePage() {
   if (roleLoaded && !isSuperAdmin) return <div className="p-8 text-[14px] text-ink-secondary">{t("orgs.superAdminOnly")}</div>;
   const tab = q("tab") || "activity";
   return (
-    <div className="mx-auto max-w-6xl p-4 md:p-8">
+    <div className="max-w-6xl p-4 md:p-8">
       <h1 className="mb-4 text-[22px] font-semibold text-ink">{t("usage.title")}</h1>
       <div className="mb-5 flex gap-1 border-b border-mist">
         {["activity", "costs", "prices"].map((k) => (

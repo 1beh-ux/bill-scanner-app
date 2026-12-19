@@ -39,7 +39,10 @@ const label = "text-[13px] text-ink-secondary";
 const norm = (s: string) => s.replace(/\s/g, "");
 const num = (s: string) => (s.trim() === "" ? null : Number(s));
 
-export default function TicketSettings({ eventId, isAdmin, t, part = "settings" }: { eventId: string; isAdmin: boolean; t: T; part?: "settings" | "texts" | "ticket" }) {
+// part (2026-12-19, the settings' new menu): settings = Vstupenky (Druhy a ceny · Limity a termín · Otázky ve formuláři),
+// payment = Platba a kontrola (účet · nezaplacené), portal, door (U vchodu), copy (Pošta), texts (Veřejná stránka),
+// ticket (Pošta → Vstupenka PDF).
+export default function TicketSettings({ eventId, isAdmin, t, part = "settings" }: { eventId: string; isAdmin: boolean; t: T; part?: "settings" | "payment" | "portal" | "door" | "copy" | "texts" | "ticket" }) {
   const [view, setView] = useState<View | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [form, setForm] = useState({ maxPerOrder: "10", totalCapacity: "", vsPrefix: "", registrationDeadline: "", location: "", portalInfo: "", accountNumber: "", bankCode: "", bankCheckEnabled: false, bankAccountId: "", portalOpen: false, bankCheckIntervalMin: 30, remindAfterDays: "", cancelAfterDays: "" });
@@ -51,6 +54,15 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [showLeft, setShowLeft] = useState(true);
   const [organizerEmails, setOrganizerEmails] = useState("");
+  // Otázky ve formuláři: the event's ticket-form fields (read from the orders view, which lists them).
+  const [questions, setQuestions] = useState<{ key: string; label: string }[] | null>(null);
+  useEffect(() => {
+    if (part !== "settings") return;
+    fetch(`/api/events/${eventId}/tickets`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setQuestions(d?.fields ?? []))
+      .catch(() => setQuestions([]));
+  }, [eventId, part]);
   const [organizerCopy, setOrganizerCopy] = useState<Record<string, "copy" | "notice">>({});
 
   function apply(v: View) {
@@ -114,7 +126,6 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
       totalCapacity: num(form.totalCapacity),
       vsPrefix: form.vsPrefix.trim(),
       registrationDeadline: form.registrationDeadline,
-      location: form.location,
       portalInfo: form.portalInfo,
       accountNumber: form.accountNumber,
       bankCode: form.bankCode,
@@ -122,6 +133,7 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
       bankCheckIntervalMin: form.bankCheckIntervalMin,
       bankAccountId: form.bankAccountId || null,
       portalOpen: form.portalOpen,
+      showLeft,
       remindAfterDays: num(form.remindAfterDays),
       cancelAfterDays: num(form.cancelAfterDays),
     });
@@ -157,10 +169,6 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
         <section className="flex max-w-2xl flex-col gap-3">
           <h3 className={h3}>{t("ticketSettings.textsTitle")}</h3>
           <p className="-mt-1 text-[12px] text-ink-secondary">{t("ticketSettings.textsHint")}</p>
-          <label className="flex items-center gap-2 text-[14px] text-ink">
-            <input type="checkbox" checked={showLeft} onChange={(e) => setShowLeft(e.target.checked)} disabled={!isAdmin} className="h-4 w-4 accent-ember" />
-            {t("ticketSettings.showLeft")}
-          </label>
           {TICKET_TEXT_KEYS.map((k, i) => {
             const long = ["payHint", "emailHint", "checkHint", "paidNow", "doneFree", "soldOut", "notReady"].includes(k);
             const props = {
@@ -251,7 +259,11 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
           </button>
         )}
       </section>
-
+    </>
+  );
+  const limitsPart = (
+    <>
+      <h3 className={h3}>{t("ticketSettings.limitsTitle")}</h3>
       <section className="grid gap-3 sm:grid-cols-3">
         <label className={label}>
           {t("ticketSettings.maxPerOrder")}
@@ -265,11 +277,11 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
           {t("ticketSettings.salesEnd")}
           <input type="date" value={form.registrationDeadline} onChange={(e) => set({ registrationDeadline: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
         </label>
-        <label className={label + " sm:col-span-3"}>
-          {t("ticketSettings.location")}
-          <input value={form.location} onChange={(e) => set({ location: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
-        </label>
       </section>
+      <label className="flex items-center gap-2 text-[14px] text-ink">
+        <input type="checkbox" checked={showLeft} onChange={(e) => setShowLeft(e.target.checked)} disabled={!isAdmin} className="h-4 w-4 accent-ember" />
+        {t("ticketSettings.showLeft")}
+      </label>
     </>
   );
   const payPart = (
@@ -320,8 +332,12 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
         </label>
       )}
       <p className="text-[12px] text-ink-secondary">{t("ticketSettings.bankCheckHint")}</p>
-      {/* Unpaid orders (2026-12-18): the reminder e-mail (Pošta → Vstupenky) and the automatic cancel. */}
-      <h3 className={h3 + " mt-3"}>{t("ticketSettings.unpaidTitle")}</h3>
+    </section>
+  );
+  // Unpaid orders (2026-12-18): the reminder e-mail (Pošta → Vstupenky) and the automatic cancel.
+  const unpaidPart = (
+    <section className="flex flex-col gap-3">
+      <h3 className={h3}>{t("ticketSettings.unpaidTitle")}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={label}>
           {t("ticketSettings.remindAfter")}
@@ -419,19 +435,68 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
     </section>
   );
 
+  // The ticket form's own questions live in Pole (2026-12-19): listed here, edited there.
+  const questionsPart = (
+    <section className="flex flex-col gap-2">
+      <h3 className={h3}>{t("ticketSettings.questionsTitle")}</h3>
+      <p className="text-[12px] text-ink-secondary">{t("ticketSettings.questionsHint")}</p>
+      {questions === null ? (
+        <p className="text-[13px] text-ink-secondary">{t("common.loading")}</p>
+      ) : questions.length ? (
+        <ul className="list-disc pl-5 text-[14px] text-ink">
+          {questions.map((q) => (
+            <li key={q.key}>{q.label}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-[13px] text-ink-secondary">{t("ticketSettings.questionsNone")}</p>
+      )}
+      <a href={`/fields?tab=form&event=${eventId}`} className="self-start text-[13px] text-ember hover:underline">
+        {t("ticketSettings.questionsEdit")} →
+      </a>
+    </section>
+  );
+  // What's missing to sell, with a link to where it's fixed.
+  const warnings = (
+    <>
+      {!(view.ready?.sender ?? !!view.senderEmail) && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
+          {t("ticketSettings.noSender")}{" "}
+          <a href={`/events/${eventId}?tab=posta#tpl-schranka`} className="underline">{t("ticketSettings.fixHere")}</a>
+        </p>
+      )}
+      {view.ready && !view.ready.account && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
+          {t("ticketSettings.noAccount")}{" "}
+          <a href={`/events/${eventId}?tab=platba`} className="underline">{t("ticketSettings.fixHere")}</a>
+        </p>
+      )}
+    </>
+  );
+
+  if (part === "portal") return panel(portalPart);
+  if (part === "door") return scanPart;
+  if (part === "copy") return copyPart;
+  if (part === "payment")
+    return (
+      <TemplateMenu
+        groups={[{ id: "pay", label: t("eventSettings.tabPaymentCheck") }]}
+        items={[
+          { id: "ucet", group: "pay", label: t("ticketSettings.accountMenu"), content: panel(payPart) },
+          { id: "nezaplacene", group: "pay", label: t("ticketSettings.unpaidTitle"), content: panel(unpaidPart) },
+        ]}
+      />
+    );
+
   return (
     <div className="flex flex-col gap-4">
-      {!(view.ready?.sender ?? !!view.senderEmail) && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{t("ticketSettings.noSender")}</p>}
-      {view.ready && !view.ready.account && <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">{t("ticketSettings.noAccount")}</p>}
-
+      {warnings}
       <TemplateMenu
-        groups={[{ id: "sale", label: t("ticketSettings.menuSale") }, { id: "door", label: t("ticketSettings.menuDoor") }]}
+        groups={[{ id: "sale", label: t("ticketSettings.menuSale") }]}
         items={[
-          { id: "druhy", group: "sale", label: t("ticketSettings.typesTitle"), content: panel(typesPart) },
-          { id: "platba", group: "sale", label: t("ticketSettings.paymentTitle"), content: panel(payPart) },
-          { id: "portal", group: "sale", label: t("ticketSettings.portalTitle"), content: panel(portalPart) },
-          { id: "kopie", group: "sale", label: t("ticketSettings.copyTitle"), content: copyPart },
-          { id: "vchod", group: "door", label: t("ticketSettings.scanTitle"), content: scanPart },
+          { id: "druhy", group: "sale", label: t("ticketSettings.typesMenu"), content: panel(typesPart) },
+          { id: "limity", group: "sale", label: t("ticketSettings.limitsTitle"), content: panel(limitsPart) },
+          { id: "otazky", group: "sale", label: t("ticketSettings.questionsTitle"), content: questionsPart },
         ]}
       />
     </div>

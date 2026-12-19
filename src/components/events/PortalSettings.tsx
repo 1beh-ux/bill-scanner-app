@@ -48,7 +48,6 @@ export default function PortalSettings({
   // Auto-accept of portal / public registrations (slice 3 E); manual = as before.
   const [autoAccept, setAutoAccept] = useState<AutoAcceptMode>(event.autoAccept);
   // Shown on the portal's registration card (slice 3 F).
-  const [location, setLocation] = useState(event.location ?? "");
   const [portalInfo, setPortalInfo] = useState(event.portalInfo ?? "");
   const [everyone, setEveryone] = useState(!!initial.everyone);
   const [yearFrom, setYearFrom] = useState(initial.birthYearFrom != null ? String(initial.birthYearFrom) : "");
@@ -101,7 +100,6 @@ export default function PortalSettings({
         portalOpen: open,
         eligibility: rule,
         autoAccept,
-        location,
         portalInfo,
       }),
     });
@@ -117,6 +115,7 @@ export default function PortalSettings({
     setChildPick("");
   }
 
+  // Místo konání moved to Akce (2026-12-19): saved there for every event type.
   const pastDeadline = event.registrationDeadline != null && event.registrationDeadline.slice(0, 10) < new Date().toISOString().slice(0, 10);
 
   return (
@@ -129,10 +128,6 @@ export default function PortalSettings({
       <span className="-mt-2 text-[11.5px] text-ink-secondary">{t("portalSettings.openHint")}</span>
       {pastDeadline && <span className="text-[12px] text-amber-700">{t("portalSettings.pastDeadline")}</span>}
 
-      <label className="text-[13px] text-ink-secondary">
-        {t("portalCard.location")}
-        <input value={location} onChange={(e) => setLocation(e.target.value)} className={inputClass + " mt-1"} />
-      </label>
       <label className="text-[13px] text-ink-secondary">
         {t("portalCard.info")}
         <MarkdownEditor value={portalInfo} onChange={setPortalInfo} rows={5} className={inputClass + " font-mono text-[13px]"} t={t} />
