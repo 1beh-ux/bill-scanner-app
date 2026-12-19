@@ -8,6 +8,7 @@ import { RECOMMENDED_RULE, readContactRule } from "@/lib/contact-email";
 import FieldCard from "./FieldCard";
 import { ChoiceSettingsEditor, NewFieldForm } from "./FieldEditors";
 import { readChoiceSettings } from "@/lib/participant-fields";
+import BoolValuesEditor from "./BoolValuesEditor";
 import { docsUsing, type FmDocTemplate, type FmOverview, type FmVariable, type OvField } from "./types";
 
 // Redesign R7–R14 (2026-11-23): the one right-hand panel of the Fields screen. Whatever is selected -- a field, a
@@ -146,6 +147,8 @@ function FieldPanel({ overview, docs, field, onChanged, onPatch, onOpenTab, onRe
           <p className="text-ink-secondary">{t("fieldsManager.panel.fixedLabel")}</p>
         )}
         {custom && !field.calculated && field.fieldType !== "composite" && field.fieldType !== "image" && <TypeEditor field={field} onPatch={onPatch} />}
+        {/* Which imported values mean Ano / Ne in this event (2026-12-19, from the old Pole akce screen). */}
+        {custom && field.fieldType === "boolean" && overview.eventId && field.active && <BoolValuesEditor eventId={overview.eventId} fieldKey={field.key} />}
         {/* Round 2b: the only place storage shows. Organization fields switch it; a registration value like Skupina is
             shown off, the person's own fixed values (birth date, guardian) on -- both fixed. */}
         {!field.calculated && (

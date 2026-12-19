@@ -523,6 +523,12 @@ async function main() {
     { key: "ticketSettings.questionsNone", cs: "Formulář se neptá na nic dalšího.", en: "The form asks nothing else." },
     { key: "ticketSettings.questionsEdit", cs: "Upravit v Pole", en: "Edit in Pole" },
     { key: "ticketSettings.fixHere", cs: "Nastavit →", en: "Set up →" },
+    { key: "eventFields.movedHint", cs: "Pole této akce se upravují v Pole – s vybranou touto akcí: zapnutí v akci, názvy, volby, kde se pole používá (seznamy, zdraví, pošta, dokumenty), povinnost, vypočtená pole i hodnoty Ano/Ne.", en: "This event's fields are edited in Pole with this event picked: on/off in the event, names, choices, where a field is used (lists, health, mail, documents), required, calculated fields and Yes/No values." },
+    { key: "eventFields.counts", cs: "Akce používá {all} polí, z toho {own} vlastních ({eventOnly} jen pro tuto akci); v seznamu účastníků je jich {list}.", en: "The event uses {all} fields, {own} of them own ({eventOnly} only for this event); {list} are in the participant list." },
+    { key: "eventFields.eventOnlyList", cs: "Jen pro tuto akci:", en: "Only for this event:" },
+    { key: "eventFields.openData", cs: "Upravit pole této akce v Pole", en: "Edit this event's fields in Pole" },
+    { key: "eventFields.openForm", cs: "Formulář přihlášky", en: "Registration form" },
+    { key: "eventFields.openPortal", cs: "Co vidí rodiče v portálu", en: "What parents see in the portal" },
     // Reminder for invited people who haven't registered (2026-12-18, src/lib/invite-reminder.ts).
     { key: "inviteReminder.title", cs: "Připomínka pozvaným, kteří se nepřihlásili", en: "Reminder for invited people who haven't registered" },
     { key: "inviteReminder.hint", cs: "Lidem, kterým šla pozvánka nebo odkaz do portálu (od vytvoření této akce), akce je pro ně v portálu otevřená a zatím se nepřihlásili, odejde jednou e-mail „Připomínka přihlášky“ s odkazem do portálu – rodině jeden společný. Jen když je akce v portálu otevřená pro přihlášky a před uzávěrkou. Prázdné = vypnuto.", en: "People who got the portal invitation or link (since this event exists), for whom the event is open in the portal and who haven't registered yet, get the “Registration reminder” e-mail once, with the portal link – one per family. Only while the event is open for registration in the portal and before its deadline. Empty = off." },

@@ -1,5 +1,5 @@
-// Per-organization feature flags (Organization.features). Fields Manager: "fields_manager" -- off for every
-// organization until it is switched on explicitly (docs/fields-manager-design/plan.md). Pure helpers first, so the
+// Per-organization feature flags (Organization.features). Fields Manager: "fields_manager" -- on for every
+// organization since 2026-12-19 (migration 20261219100000, the column's default); still a flag so it can be turned off. Pure helpers first, so the
 // self-check (org-features.check.ts) needs no database.
 import { prisma } from "@/lib/prisma";
 

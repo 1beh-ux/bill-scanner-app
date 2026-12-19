@@ -31,6 +31,7 @@ import Link from "next/link";
 import { useConfirm } from "@/components/ConfirmDialog";
 import HelpLink from "@/components/HelpLink";
 import TicketSettings from "@/components/tickets/TicketSettings";
+import EventFieldsSummary from "@/components/fields/EventFieldsSummary";
 import { TICKET_CANCEL_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_REMINDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
 import { grantableModules, moduleChanges, PEOPLE_PARTS, sendsMail } from "@/lib/module-kinds";
 
@@ -139,7 +140,7 @@ export default function EventDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { t, role, isSuperAdmin } = useTranslations();
+  const { t, role, isSuperAdmin, features } = useTranslations();
   const confirm = useConfirm();
   const isAdmin = role === "admin";
   const searchParams = useSearchParams();
@@ -774,9 +775,8 @@ export default function EventDetailPage({
             </>
           )}
 
-          {tab === "ucastnici" && roster && (
-            <ParticipantFieldAdmin scope="event" eventId={id} label={t("eventSettings.tabParticipants")} />
-          )}
+          {/* Pole akce (2026-12-19): with Pole on, a summary + links there; the old editor only without it. */}
+          {tab === "ucastnici" && roster && (isAdmin && features.includes("fields_manager") ? <EventFieldsSummary eventId={id} t={t} /> : <ParticipantFieldAdmin scope="event" eventId={id} label={t("eventSettings.tabParticipants")} />)}
 
           {tab === "zdravi" && moduleAccess.health && (
             <div className="flex flex-col gap-6">
