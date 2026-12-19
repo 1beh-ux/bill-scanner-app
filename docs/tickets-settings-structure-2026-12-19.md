@@ -76,3 +76,93 @@ where centered is still right.
 
 Today 56 admin pages use the same centered wrapper (`mx-auto max-w-…`), so "all pages" is one small change
 per page, best done as one shared page wrapper: first Nastavení akce, then the rest in one go.
+
+---
+
+# Whole Nastavení akce, all event types (proposal 2026-12-19, part 2)
+
+## Today, all sections (shown depending on type and modules)
+
+| Section today | Contents | Camp / event | Členství | Vstupenky |
+|---|---|---|---|---|
+| Akce | name, dates, test · Členství card · **Moduly** · **Přihlášky** (deadline + Dotazník) | ✓ | ✓ | ✓ (no Přihlášky) |
+| Vstupenky | types/limits/place · platba + nezaplacené · portál · kopie · vchod | – | – | ✓ |
+| Platba a účet | prices (+ special rules) · VS · QR · Dokument platby · Fio check | ✓ | ✓ | – |
+| Portál rodičů | **Registrace a členství** (type, connected, who links to Lidé, odpojit) · Portál (offer, kdo se může přihlásit, automatické přijetí) · Karta přihlášky | ✓ | ✓ | – |
+| Veřejná přihláška | page (on/off, address, title, text, audience) · Vzhled · Texty | ✓ | ✓ | ✓ |
+| Přístup | users' access, people group | ✓ | ✓ | ✓ |
+| Připojení na Google | Drive folders · Exporty do tabulek · Odesílatel e-mailů | ✓ | ✓ | ✓ |
+| Rozpočet | categories + budgets | ✓ | ✓ | ✓ |
+| Proměnné (sloupce) | the event's own fields | ✓ | ✓ | – |
+| Zdraví | notes, meds + výdej, times, situations | ✓ | – | – |
+| Pošta | Automatizace (rules, CC, invitation reminder) · templates by group · Vstupenky · vlastní · Schránka (label, sync) | ✓ | ✓ | ✓ |
+| Sledované dokumenty | document types | ✓ | ✓ | – |
+| Plánování / Kuchyně / Vyúčtování | their settings | by module | by module | by module |
+
+## What's wrong across types
+
+1. **A flat list of up to 15 sections, in no visible order** — setup, people, money and operations are mixed.
+2. **Akce holds three unrelated things**: the event itself, the module switches, and the camp's deadline + Dotazník.
+3. **"Portál rodičů" holds the event's whole registration setup** (type, connection to registration, linking to Lidé),
+   not just the portal. Who may register and auto-accept are about registration, not the portal.
+4. **The registration deadline is in Akce, the ticket sales end in Vstupenky** — the same idea in two places.
+5. **Unclear names**: "Proměnné (sloupce)" (= the event's fields), "Rozpočet" (= categories + budgets),
+   "Veřejná přihláška" for a ticket page.
+6. **Mailbox split**: the sender is in Připojení, the label + sync in Pošta → Schránka.
+
+## Proposal: one structure for every type, grouped like the Pošta / Vstupenky sub-menus
+
+The left list gets **group headings** (same style as the sub-menus). A type only shows what it uses.
+
+**ZÁKLAD**
+- **Akce** — name, dates, place, test event, (Členství card for membership)
+- **Moduly** — the module switches (own item, out of Akce)
+- **Přístup** — users, people group
+
+**PŘIHLAŠOVÁNÍ** (camp, členství) / **PRODEJ** (vstupenky)
+- **Přihlášky** *(camp, členství)* — type + connection to registration + linking to Lidé + odpojit; **deadline**;
+  kdo se může přihlásit; automatické přijetí; Dotazník
+- **Vstupenky** *(vstupenky)* — Druhy a ceny · Limity a termín (sales end) · Otázky ve formuláři
+- **Portál rodičů** — the offer in the portal + Karta přihlášky (camp) / short info (vstupenky)
+- **Veřejná stránka** — Stránka · Vzhled · Texty (sub-menu)
+
+**ÚČASTNÍCI** *(camp, členství)*
+- **Pole akce** (was Proměnné) — the event's own fields
+- **Dokumenty** — the tracked documents
+- **Zdraví** *(module)* — notes, meds, times, situations
+
+**PLATBY**
+- **Ceny** *(camp, členství)* — prices + special rules
+- **Platba a kontrola** — account, VS, QR, Dokument platby (camp) · Fio check · Nezaplacené objednávky (vstupenky)
+
+**KOMUNIKACE**
+- **Pošta** — Automatizace · templates (incl. Vstupenky + Kopie organizátorům) · vlastní · Schránka
+  (sender + label + sync together)
+
+**PROVOZ** *(by module)*
+- **U vchodu** *(vstupenky)* · **Plánování** · **Kuchyně**
+
+**PENÍZE TÝMU**
+- **Kategorie a rozpočty** (was Rozpočet) · **Vyúčtování** *(module)*
+
+**PROPOJENÍ**
+- **Google Drive a exporty** — folders, Exporty do tabulek (the sender moves to Pošta → Schránka)
+
+### What a type sees
+
+| | Camp / event | Členství | Vstupenky |
+|---|---|---|---|
+| Základ | Akce, Moduly, Přístup | same | same |
+| Přihlašování / Prodej | Přihlášky, Portál, Veřejná stránka | same | Vstupenky, Portál, Veřejná stránka |
+| Účastníci | Pole akce, Dokumenty, Zdraví | Pole akce, Dokumenty | – |
+| Platby | Ceny, Platba a kontrola | same | Platba a kontrola |
+| Komunikace | Pošta | Pošta | Pošta |
+| Provoz | Plánování, Kuchyně | – | U vchodu (+ modules) |
+| Peníze týmu | Kategorie a rozpočty, Vyúčtování | same | same |
+| Propojení | Google Drive a exporty | same | same |
+
+### Rules kept
+- Nothing changes in the data; only where things are shown.
+- Old links (`?tab=…`, `#tpl-…`) keep working (mapped to the new items).
+- The setup checklist on Akce points to the new items.
+- Pages start on the left next to the menu (forms ~720 px, tables full width).
