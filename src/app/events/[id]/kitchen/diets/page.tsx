@@ -48,7 +48,7 @@ export default function KitchenDietsPage({ params }: { params: Promise<{ id: str
   const field = data.fields.find((f) => f.key === data.allergyFieldKey);
 
   return (
-    <div className="max-w-5xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <h1 className="mb-1 text-[22px] font-semibold text-ink">{t("kitchen.navDiets")} <HelpLink slug="kuchyne" /></h1>
       <p className="mb-2 max-w-3xl text-[13px] text-ink-secondary">{t("kitchen.diets.hint")}</p>
       <p className="mb-4 text-[13px] text-ink-secondary">

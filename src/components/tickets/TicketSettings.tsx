@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import EmailTemplateAdmin from "@/components/health/EmailTemplateAdmin";
-import TemplateMenu from "@/components/email/TemplateMenu";
 import { CHECK_INTERVALS_MIN } from "@/lib/bank/check-schedule";
 import { MAX_PER_ORDER_LIMIT, TICKET_TEXT_KEYS, TICKET_TEXT_MAX, orderVs, type TicketSettings as Settings, type TicketType } from "@/lib/tickets";
 import { TICKET_CANCEL_PURPOSE_KEY, TICKET_DOCUMENT_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_REMINDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
@@ -39,10 +38,9 @@ const label = "text-[13px] text-ink-secondary";
 const norm = (s: string) => s.replace(/\s/g, "");
 const num = (s: string) => (s.trim() === "" ? null : Number(s));
 
-// part (2026-12-19, the settings' new menu): settings = Vstupenky (Druhy a ceny · Limity a termín · Otázky ve formuláři),
-// payment = Platba a kontrola (účet · nezaplacené), portal, door (U vchodu), copy (Pošta), texts (Veřejná stránka),
-// ticket (Pošta → Vstupenka PDF).
-export default function TicketSettings({ eventId, isAdmin, t, part = "settings" }: { eventId: string; isAdmin: boolean; t: T; part?: "settings" | "payment" | "portal" | "door" | "copy" | "texts" | "ticket" }) {
+// part (2026-12-19, the two-level settings menu): types / limits / questions (Prodej → Vstupenky), account / unpaid
+// (Platby), portal, door (Provoz → U vchodu), copy + ticket (Komunikace), texts (Veřejná stránka).
+export default function TicketSettings({ eventId, isAdmin, t, part = "types" }: { eventId: string; isAdmin: boolean; t: T; part?: "types" | "limits" | "questions" | "account" | "unpaid" | "portal" | "door" | "copy" | "texts" | "ticket" }) {
   const [view, setView] = useState<View | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [form, setForm] = useState({ maxPerOrder: "10", totalCapacity: "", vsPrefix: "", registrationDeadline: "", location: "", portalInfo: "", accountNumber: "", bankCode: "", bankCheckEnabled: false, bankAccountId: "", portalOpen: false, bankCheckIntervalMin: 30, remindAfterDays: "", cancelAfterDays: "" });
@@ -57,7 +55,7 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
   // Otázky ve formuláři: the event's ticket-form fields (read from the orders view, which lists them).
   const [questions, setQuestions] = useState<{ key: string; label: string }[] | null>(null);
   useEffect(() => {
-    if (part !== "settings") return;
+    if (part !== "questions") return;
     fetch(`/api/events/${eventId}/tickets`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => setQuestions(d?.fields ?? []))
@@ -474,31 +472,16 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "settings" 
     </>
   );
 
+  // Each part is one item of the settings' sub-menu (2026-12-19, two-level menu); the sale parts show what's missing.
   if (part === "portal") return panel(portalPart);
   if (part === "door") return scanPart;
   if (part === "copy") return copyPart;
-  if (part === "payment")
-    return (
-      <TemplateMenu
-        groups={[{ id: "pay", label: t("eventSettings.tabPaymentCheck") }]}
-        items={[
-          { id: "ucet", group: "pay", label: t("ticketSettings.accountMenu"), content: panel(payPart) },
-          { id: "nezaplacene", group: "pay", label: t("ticketSettings.unpaidTitle"), content: panel(unpaidPart) },
-        ]}
-      />
-    );
-
+  if (part === "questions") return questionsPart;
+  const body = part === "limits" ? limitsPart : part === "account" ? payPart : part === "unpaid" ? unpaidPart : typesPart;
   return (
     <div className="flex flex-col gap-4">
       {warnings}
-      <TemplateMenu
-        groups={[{ id: "sale", label: t("ticketSettings.menuSale") }]}
-        items={[
-          { id: "druhy", group: "sale", label: t("ticketSettings.typesMenu"), content: panel(typesPart) },
-          { id: "limity", group: "sale", label: t("ticketSettings.limitsTitle"), content: panel(limitsPart) },
-          { id: "otazky", group: "sale", label: t("ticketSettings.questionsTitle"), content: questionsPart },
-        ]}
-      />
+      {panel(body)}
     </div>
   );
 }

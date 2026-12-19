@@ -32,7 +32,9 @@ const btnPrimary = "rounded-lg bg-ember px-4 py-2 text-[14px] font-medium text-w
 const numOrNull = (v: string) => (v.trim() === "" ? null : Number(v));
 const norm = (v: string | null) => (v ?? "").replace(/\s/g, "");
 
-export default function PaymentSettings({ eventId, event, isAdmin, onSaved, t }: { eventId: string; event: Ev; isAdmin: boolean; onSaved: () => void; t: T }) {
+// part (2026-12-19, the two-level settings menu): one sub-menu item each -- price + account, VS, QR, confirmation +
+// bank check, special prices. Each part saves the whole form (state from the event, so untouched parts stay).
+export default function PaymentSettings({ eventId, event, isAdmin, onSaved, t, part }: { eventId: string; event: Ev; isAdmin: boolean; onSaved: () => void; t: T; part: "price" | "vs" | "qr" | "confirm" | "special" }) {
   const [memberPrice, setMemberPrice] = useState(event.memberPriceCzk != null ? String(event.memberPriceCzk) : "");
   const [nonMemberPrice, setNonMemberPrice] = useState(event.nonMemberPriceCzk != null ? String(event.nonMemberPriceCzk) : "");
   const [account, setAccount] = useState(event.registrationBankAccountNumber ?? "");
@@ -110,7 +112,9 @@ export default function PaymentSettings({ eventId, event, isAdmin, onSaved, t }:
   const label = "text-[13px] text-ink-secondary";
   return (
     <div className="flex flex-col gap-6">
+      {part !== "special" && (
       <form onSubmit={save} className="flex max-w-md flex-col gap-6">
+        {part === "price" && (
         <section className="flex flex-col gap-2">
           <h3 className={h3}>{t("paymentSettings.priceTitle")}</h3>
           <label className={label}>
@@ -138,7 +142,9 @@ export default function PaymentSettings({ eventId, event, isAdmin, onSaved, t }:
             <span className="mt-1 block text-[11.5px] text-ink-secondary">{t("paymentSettings.qrMessageHint")}</span>
           </label>
         </section>
+        )}
 
+        {part === "vs" && (
         <section className="flex flex-col gap-2">
           <h3 className={h3}>{t("paymentSettings.vsTitle")}</h3>
           <div className="grid grid-cols-3 gap-2">
@@ -169,7 +175,9 @@ export default function PaymentSettings({ eventId, event, isAdmin, onSaved, t }:
             {t("participantFieldAdmin.vsPreviewNonMember")} {head}00001 · {t("participantFieldAdmin.vsPreviewMember")} {head}10001
           </p>
         </section>
+        )}
 
+        {part === "qr" && (
         <section className="flex flex-col gap-2">
           <h3 className={h3}>{t("paymentSettings.qrTitle")}</h3>
           <label className={"max-w-[220px] " + label}>
@@ -178,8 +186,9 @@ export default function PaymentSettings({ eventId, event, isAdmin, onSaved, t }:
           </label>
           <p className="text-[12px] text-ink-secondary">{t("participantFieldAdmin.qrSizeHint")}</p>
         </section>
+        )}
 
-        {isAdmin && (
+        {part === "confirm" && isAdmin && (
           <section className="flex flex-col gap-2">
             <h3 className={h3}>{t("paymentSettings.confirmTitle")}</h3>
             <label className={label}>
@@ -218,7 +227,8 @@ export default function PaymentSettings({ eventId, event, isAdmin, onSaved, t }:
           <button type="submit" disabled={saving} className={btnPrimary}>{t("common.save")}</button>
         </div>
       </form>
-      <PriceSettings key={eventId} eventId={eventId} event={event} onSaved={onSaved} t={t} />
+      )}
+      {part === "special" && <PriceSettings key={eventId} eventId={eventId} event={event} onSaved={onSaved} t={t} />}
     </div>
   );
 }

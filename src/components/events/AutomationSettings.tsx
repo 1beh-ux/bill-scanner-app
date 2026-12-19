@@ -27,7 +27,9 @@ const btnPrimary = "rounded-lg bg-ember px-3 py-1 text-[13px] font-medium text-w
 
 export const conditionLabel = (c: Condition, t: T) => (c.label ? t("automation.cond.doc", { doc: c.label }) : t(`automation.cond.${c.key}`));
 
-export default function AutomationSettings({ eventId, t }: { eventId: string; t: T }) {
+// part (2026-12-19, the two-level settings menu): rules = automatic e-mails, cc = copies by a field, invite = the
+// reminder for invited people who haven't registered -- each its own sub-menu item in Komunikace.
+export default function AutomationSettings({ eventId, t, part = "rules" }: { eventId: string; t: T; part?: "rules" | "cc" | "invite" }) {
   const url = `/api/events/${eventId}/automation`;
   const [data, setData] = useState<AutomationView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,6 +65,7 @@ export default function AutomationSettings({ eventId, t }: { eventId: string; t:
 
   return (
     <div className="flex flex-col gap-4">
+      {part === "rules" && (
       <section className={card}>
         <h3 className="text-[15px] font-semibold text-ink">{t("automation.rulesTitle")}</h3>
         <p className="mb-2 text-[12.5px] text-ink-secondary">{t("automation.rulesHint")}</p>
@@ -109,7 +112,9 @@ export default function AutomationSettings({ eventId, t }: { eventId: string; t:
         </div>
         {data.templates.length === 0 && <p className="mt-1 text-[12px] text-ink-secondary">{t("automation.noTemplates")}</p>}
       </section>
+      )}
 
+      {part === "cc" && (
       <section className={card}>
         <h3 className="text-[15px] font-semibold text-ink">{t("automation.ccTitle")}</h3>
         <p className="mb-2 text-[12.5px] text-ink-secondary">{t("automation.ccHint")}</p>
@@ -155,9 +160,10 @@ export default function AutomationSettings({ eventId, t }: { eventId: string; t:
           <span className="text-[12px] text-ink-secondary">{t("automation.ccPerTemplate")}</span>
         </div>
       </section>
+      )}
 
       {/* Invited people who haven't registered (2026-12-18, src/lib/invite-reminder.ts). */}
-      {data.inviteReminder && (
+      {part === "invite" && data.inviteReminder && (
         <section className={card}>
           <h3 className="mb-1 text-[15px] font-semibold text-ink">{t("inviteReminder.title")}</h3>
           <p className="mb-2 text-[12.5px] text-ink-secondary">{t("inviteReminder.hint")}</p>

@@ -58,7 +58,7 @@ export const EMAIL_KINDS: EmailKind[] = [
   { purposeKey: PORTAL_INVITATION_PURPOSE_KEY, id: "portalInvitation", launch: "portal", module: "roster", orgOnly: true },
   { purposeKey: PORTAL_LINK_PURPOSE_KEY, id: "portalLink", launch: "portal", module: "roster", orgOnly: true },
   // Sent automatically to invited people who haven't registered (Pošta → Automatizace, src/lib/invite-reminder.ts).
-  { purposeKey: PORTAL_REMINDER_PURPOSE_KEY, id: "inviteReminder", launch: "elsewhere", launchHref: (id) => `/events/${id}?tab=posta#tpl-automatizace`, module: "roster", when: "portal" },
+  { purposeKey: PORTAL_REMINDER_PURPOSE_KEY, id: "inviteReminder", launch: "elsewhere", launchHref: (id) => `/events/${id}?tab=komunikace#tpl-pripominka`, module: "roster", when: "portal" },
   { purposeKey: PARENT_SUMMARY_PURPOSE_KEY, id: "healthSummary", launch: "elsewhere", launchHref: (id) => `/events/${id}/health/send-summaries`, module: "health" },
   { purposeKey: REGISTRATION_ACCEPTANCE_PURPOSE_KEY, id: "acceptance", launch: "elsewhere", launchHref: (id) => `/events/${id}/participants`, module: "roster", when: "noPortal" },
   { purposeKey: REGISTRATION_ACCEPTANCE_PORTAL_PURPOSE_KEY, id: "acceptancePortal", launch: "elsewhere", launchHref: (id) => `/events/${id}/participants`, module: "roster", when: "portal" },

@@ -103,7 +103,7 @@ export default function DriveCleanupPage({ params }: { params: Promise<{ id: str
   const done = [...results.values()];
 
   return (
-    <div className="max-w-[1300px] p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <a href={`/events/${id}/bills`} className="text-[13px] text-ink-secondary hover:text-ink">← {t("billsPage.title")}</a>
       <h1 className="mb-1 mt-2 flex items-center gap-2 text-[22px] font-semibold text-ink">{t("driveCleanup.title")} <HelpLink slug="uctenky" /></h1>
       <p className="mb-4 text-[13px] text-ink-secondary">{t("driveCleanup.hint")}</p>

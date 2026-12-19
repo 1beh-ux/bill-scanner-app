@@ -9,7 +9,7 @@ import BankAccountsAdmin from "@/components/bank/BankAccountsAdmin";
 export default function ConnectionsPage() {
   const { t } = useTranslations();
   return (
-    <div className="max-w-5xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <h1 className="mb-1 text-[22px] font-semibold text-ink">{t("connections.title")}</h1>
       <p className="mb-6 text-[14px] text-ink-secondary">{t("connections.subtitle")}</p>
       {/* Two separate things (audit 2026-11-05): where the public pages run, and the bank accounts + tokens. */}

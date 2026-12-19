@@ -193,7 +193,7 @@ export default function PlanningActivitiesPage({ params }: { params: Promise<{ i
   }));
 
   return (
-    <div className="max-w-[1000px] p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <a href={`/events/${eventId}/planning`} className="text-[13px] text-ink-secondary hover:text-ink">
         ← {t("nav.planning")}
       </a>

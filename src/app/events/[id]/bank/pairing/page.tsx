@@ -169,7 +169,7 @@ function Pairing({ id }: { id: string }) {
   );
 
   return (
-    <div className="max-w-[1400px] p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <BankHeader title={t("bankNav.pairing")} />
       {msg && <p className="mb-2 text-[13px] text-ink">{msg}</p>}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">

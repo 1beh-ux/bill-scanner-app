@@ -253,7 +253,7 @@ export default function ComposePage({ params }: { params: Promise<{ id: string }
   const shown = view === "template" || !preview ? { subject, body } : preview;
 
   return (
-    <div className="max-w-7xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       {backLink}
       <h1 className="mb-4 mt-2 text-[22px] font-semibold text-ink">{title}</h1>
 

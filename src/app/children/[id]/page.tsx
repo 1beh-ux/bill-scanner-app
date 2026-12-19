@@ -156,7 +156,7 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
       ← {t("children.title")}
     </Link>
   );
-  if (notFound) return <div className="max-w-5xl p-4 md:p-8">{back}<p className="mt-4 text-[14px] text-ink-secondary">{t("childProfile.notFound")}</p></div>;
+  if (notFound) return <div className="w-full p-4 md:p-8">{back}<p className="mt-4 text-[14px] text-ink-secondary">{t("childProfile.notFound")}</p></div>;
   if (!data) return <div className="p-8 text-[14px] text-ink-secondary">{t("common.loading")}</div>;
 
   const labelOf = (key: string) =>

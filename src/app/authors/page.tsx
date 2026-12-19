@@ -272,7 +272,7 @@ export default function AuthorsPage() {
   }
 
   return (
-    <div className="max-w-5xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <h1 className="mb-1 text-[22px] font-semibold text-ink">{t("authors.title")}</h1>
       <p className="mb-4 text-[13px] text-ink-secondary">{t("authors.globalIntro")}</p>
 

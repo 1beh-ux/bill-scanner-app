@@ -18,6 +18,7 @@ import HealthNotesSettings from "@/components/health/HealthNotesSettings";
 import SenderEmailField from "@/components/health/SenderEmailField";
 import DriveSettingsTab from "@/components/events/DriveSettingsTab";
 import EventCostCard from "@/components/usage/EventCostCard";
+import { ClipboardList, CreditCard, Link2, Mail, Settings2, Ticket, Users, Wallet, Wrench } from "lucide-react";
 import PortalSettings from "@/components/events/PortalSettings";
 import PaymentSettings from "@/components/events/PaymentSettings";
 import CustomEmailTemplates from "@/components/health/CustomEmailTemplates";
@@ -121,18 +122,21 @@ const btnPrimary =
 // to change, including bookmarks and the mail-oauth callback redirect.
 // 2026-12-19: one structure for every event type, in groups (docs/tickets-settings-structure-2026-12-19.md):
 // Základ · Přihlašování / Prodej · Účastníci · Platby · Komunikace · Provoz · Peníze a rozpočty · Propojení.
-type Tab = "akce" | "moduly" | "prihlasky" | "vstupenky" | "platba" | "portal" | "verejna" | "lide" | "pripojeni" | "uctenky" | "ucastnici" | "zdravi" | "posta" | "dokumenty" | "planovani" | "kuchyne" | "vyuctovani" | "vchod";
-const SECTION_KEYS: Tab[] = ["akce", "moduly", "prihlasky", "vstupenky", "platba", "portal", "verejna", "lide", "pripojeni", "uctenky", "ucastnici", "zdravi", "posta", "dokumenty", "planovani", "kuchyne", "vyuctovani", "vchod"];
-type SectionGroup = "zaklad" | "prihlasovani" | "prodej" | "ucastnici" | "platby" | "komunikace" | "provoz" | "penize" | "propojeni";
-const OLD_TAB_MAP: Record<string, Tab> = {
-  categories: "uctenky",
-  drive: "pripojeni",
-  access: "lide",
-  health: "zdravi",
-  mail: "posta",
-  modules: "moduly",
-  participants: "ucastnici",
+// Two levels (2026-12-19, doc part 3): the left menu = the groups; each group's page = its own sub-menu
+// (TemplateMenu, the item in the URL hash #tpl-<item>). Old ?tab= values (and the checklist) land on the right item.
+type Tab = "zaklad" | "prihlasovani" | "prodej" | "ucastnici" | "platby" | "komunikace" | "provoz" | "penize" | "propojeni";
+const GROUPS: Tab[] = ["zaklad", "prihlasovani", "prodej", "ucastnici", "platby", "komunikace", "provoz", "penize", "propojeni"];
+// Old section keys -> [group, item]. "prihlasovani" items also exist under "prodej" (ticket events) with the same ids.
+const OLD_TAB_MAP: Record<string, [Tab, string?]> = {
+  akce: ["zaklad", "akce"], moduly: ["zaklad", "moduly"], modules: ["zaklad", "moduly"], lide: ["zaklad", "pristup"], access: ["zaklad", "pristup"],
+  prihlasky: ["prihlasovani", "typ"], portal: ["prihlasovani", "nabidka"], verejna: ["prihlasovani", "stranka"], vstupenky: ["prodej", "druhy"],
+  ucastnici: ["ucastnici", "pole"], participants: ["ucastnici", "pole"], dokumenty: ["ucastnici", "dokumenty"], zdravi: ["ucastnici", "poznamky"], health: ["ucastnici", "poznamky"],
+  platba: ["platby"], posta: ["komunikace"], mail: ["komunikace"],
+  vchod: ["provoz", "vchod"], planovani: ["provoz", "plan"], kuchyne: ["provoz", "kuchyne"],
+  uctenky: ["penize", "rozpocty"], categories: ["penize", "rozpocty"], vyuctovani: ["penize", "vyuctovani"],
+  pripojeni: ["propojeni", "drive"], drive: ["propojeni", "drive"],
 };
+const resolveTab = (raw: string | null): [Tab, string?] => (raw && (GROUPS as string[]).includes(raw) ? [raw as Tab] : (raw && OLD_TAB_MAP[raw]) || ["zaklad"]);
 
 export default function EventDetailPage({
   params,
@@ -148,15 +152,24 @@ export default function EventDetailPage({
   const mailConnect = searchParams.get("mailConnect");
   const driveConnect = searchParams.get("driveConnect");
 
-  const [tab, setTab] = useState<Tab>(() => {
-    if (!requestedTab) return "akce";
-    return OLD_TAB_MAP[requestedTab] ?? (SECTION_KEYS.includes(requestedTab as Tab) ? (requestedTab as Tab) : "akce");
-  });
+  const [tab, setTab] = useState<Tab>(() => resolveTab(requestedTab)[0]);
+  // An old link's item (e.g. ?tab=vstupenky -> Prodej, Druhy a ceny): put into the hash, unless the link brings its own.
+  useEffect(() => {
+    const item = resolveTab(requestedTab)[1];
+    if (item && !window.location.hash) window.location.replace(`${window.location.pathname}${window.location.search}#tpl-${item}`);
+  }, [requestedTab]);
+  /** Open a group (or an old section key -> its group + item); from the menu, the checklist, links inside. */
+  const go = (target: string) => {
+    const [group, item] = resolveTab(target);
+    history.replaceState(null, "", `${window.location.pathname}?tab=${group}${item ? `#tpl-${item}` : ""}`);
+    setTab(group);
+    if (item) window.dispatchEvent(new HashChangeEvent("hashchange"));
+  };
   const [moduleAccess, setModuleAccess] = useState<Record<string, boolean>>({});
   // Pošta's sub-menu: own copies, automation rules, sends (2026-11-29).
   const [emailUsage, setEmailUsage] = useState<{ own: string[]; rules: { purposeKey: string; condition: string }[]; sent: Record<string, { count: number; last: string }> } | null>(null);
   useEffect(() => {
-    if (tab !== "posta") return;
+    if (tab !== "komunikace") return;
     fetch(`/api/events/${id}/email-usage`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setEmailUsage(d))
@@ -229,16 +242,14 @@ export default function EventDetailPage({
       .catch(() => setModuleAccess({}));
   }, [id]);
 
+  // A group this event doesn't have: Prodej <-> Přihlašování by the event's type, anything else -> Základní nastavení.
   useEffect(() => {
-    if (tab === "zdravi" && !moduleAccess.health) setTab("akce");
-    if (tab === "posta" && !roster && !moduleAccess.tickets) setTab("akce");
-    if ((tab === "vstupenky" || tab === "vchod") && !moduleAccess.tickets) setTab("akce");
-    if (tab === "dokumenty" && !roster) setTab("akce");
-    if (tab === "planovani" && !moduleAccess.planning) setTab("akce");
-    if (tab === "kuchyne" && !moduleAccess.kitchen) setTab("akce");
-    if (tab === "ucastnici" && !roster) setTab("akce");
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- roster derives from moduleAccess
-  }, [tab, moduleAccess]);
+    if (!event || !Object.keys(moduleAccess).length) return;
+    const publicEvent = event.kind === "public_event";
+    if (tab === "prihlasovani" && publicEvent) setTab("prodej");
+    else if (tab === "prodej" && !publicEvent) setTab("prihlasovani");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- event / moduleAccess load once
+  }, [tab, moduleAccess, event]);
 
   useEffect(() => {
     if (event) {
@@ -373,214 +384,119 @@ export default function EventDetailPage({
   const registration = !isPublicEvent && !!moduleAccess.registration;
   const portal = !isPublicEvent && !!moduleAccess.portal;
   // help = Nápověda topic (src/content/help-topics.ts) linked from an unmet item.
-  const checklist: { labelKey: string; done: boolean; section: Tab; help: string }[] = [
+  const checklist: { labelKey: string; done: boolean; section: string; help: string }[] = [
     // Bills: where approved bills go (Synchronizovat s Diskem), and where imported files are filed.
     ...(bills
       ? [
-          { labelKey: "eventDetail.checklistDrive", done: !!event.driveExportFolderId, section: "pripojeni" as Tab, help: "pripojeni" },
-          ...(event.driveIngestFolderId ? [{ labelKey: "eventDetail.checklistProcessedFolder", done: !!event.driveProcessedFolderId, section: "pripojeni" as Tab, help: "pripojeni" }] : []),
-          { labelKey: "eventDetail.checklistCategories", done: categories.length > 0, section: "uctenky" as Tab, help: "kategorie-a-rozpocty" },
-          { labelKey: "eventDetail.checklistBudgets", done: totalBudget > 0, section: "uctenky" as Tab, help: "kategorie-a-rozpocty" },
+          { labelKey: "eventDetail.checklistDrive", done: !!event.driveExportFolderId, section: "pripojeni", help: "pripojeni" },
+          ...(event.driveIngestFolderId ? [{ labelKey: "eventDetail.checklistProcessedFolder", done: !!event.driveProcessedFolderId, section: "pripojeni", help: "pripojeni" }] : []),
+          { labelKey: "eventDetail.checklistCategories", done: categories.length > 0, section: "uctenky", help: "kategorie-a-rozpocty" },
+          { labelKey: "eventDetail.checklistBudgets", done: totalBudget > 0, section: "uctenky", help: "kategorie-a-rozpocty" },
         ]
       : []),
     // A mailbox only when something on the event sends e-mail.
-    ...(sendsMail(on) ? [{ labelKey: "eventDetail.checklistMailbox", done: !!event.senderEmail, section: "posta" as Tab, help: "pripojeni" }] : []),
-    ...(roster ? [{ labelKey: "eventDetail.checklistParticipantsFolder", done: !!event.driveParticipantsFolderId, section: "pripojeni" as Tab, help: "pripojeni" }] : []),
+    ...(sendsMail(on) ? [{ labelKey: "eventDetail.checklistMailbox", done: !!event.senderEmail, section: "posta", help: "pripojeni" }] : []),
+    ...(roster ? [{ labelKey: "eventDetail.checklistParticipantsFolder", done: !!event.driveParticipantsFolderId, section: "pripojeni", help: "pripojeni" }] : []),
     ...(moduleAccess.mail
-      ? [{ labelKey: "eventDetail.checklistDocumentTypes", done: (documentTypeCount ?? 0) > 0, section: "dokumenty" as Tab, help: "nastaveni-ucastnici-posta" }]
+      ? [{ labelKey: "eventDetail.checklistDocumentTypes", done: (documentTypeCount ?? 0) > 0, section: "dokumenty", help: "nastaveni-ucastnici-posta" }]
       : []),
     // Registration: what parents see and pay.
     // Veřejná akce: its own list (prices, account, mailbox, public page) -- see the Vstupenky tab.
     ...(isPublicEvent && moduleAccess.tickets
       ? [
-          { labelKey: "eventDetail.checklistTicketTypes", done: !!event.priceRules, section: "vstupenky" as Tab, help: "vstupenky" },
-          { labelKey: "eventDetail.checklistRegistrationAccount", done: !!event.registrationBankAccountNumber, section: "vstupenky" as Tab, help: "vstupenky" },
+          { labelKey: "eventDetail.checklistTicketTypes", done: !!event.priceRules, section: "vstupenky", help: "vstupenky" },
+          { labelKey: "eventDetail.checklistRegistrationAccount", done: !!event.registrationBankAccountNumber, section: "vstupenky", help: "vstupenky" },
           // The ticket page's address (Veřejná stránka) -- without it nobody can buy (2026-12-18).
-          { labelKey: "eventDetail.checklistPublicSlug", done: !!event.publicSlug, section: "verejna" as Tab, help: "vstupenky" },
+          { labelKey: "eventDetail.checklistPublicSlug", done: !!event.publicSlug, section: "verejna", help: "vstupenky" },
         ]
       : []),
     ...(registration
       ? [
-          { labelKey: "eventDetail.checklistPrice", done: event.memberPriceCzk !== null || event.nonMemberPriceCzk !== null, section: "platba" as Tab, help: "prijeti-registrace" },
-          { labelKey: "eventDetail.checklistRegistrationAccount", done: !!event.registrationBankAccountNumber, section: "platba" as Tab, help: "prijeti-registrace" },
-          { labelKey: "eventDetail.checklistLocation", done: !!event.location, section: "akce" as Tab, help: "prijeti-registrace" },
+          { labelKey: "eventDetail.checklistPrice", done: event.memberPriceCzk !== null || event.nonMemberPriceCzk !== null, section: "platba", help: "prijeti-registrace" },
+          { labelKey: "eventDetail.checklistRegistrationAccount", done: !!event.registrationBankAccountNumber, section: "platba", help: "prijeti-registrace" },
+          { labelKey: "eventDetail.checklistLocation", done: !!event.location, section: "akce", help: "prijeti-registrace" },
         ]
       : []),
-    ...(registration && event.publicRegistration ? [{ labelKey: "eventDetail.checklistPublicSlug", done: !!event.publicSlug, section: "verejna" as Tab, help: "prijeti-registrace" }] : []),
+    ...(registration && event.publicRegistration ? [{ labelKey: "eventDetail.checklistPublicSlug", done: !!event.publicSlug, section: "verejna", help: "prijeti-registrace" }] : []),
     ...(registration && event.bankCheckEnabled
       ? [
-          { labelKey: "eventDetail.checklistBankAccount", done: !!event.bankAccountId, section: "platba" as Tab, help: "prijeti-registrace" },
-          { labelKey: "eventDetail.checklistPaymentDoc", done: !!event.paymentDocTypeId, section: "platba" as Tab, help: "prijeti-registrace" },
+          { labelKey: "eventDetail.checklistBankAccount", done: !!event.bankAccountId, section: "platba", help: "prijeti-registrace" },
+          { labelKey: "eventDetail.checklistPaymentDoc", done: !!event.paymentDocTypeId, section: "platba", help: "prijeti-registrace" },
         ]
       : []),
     // Camp-only (R4-7, audit2): a ticket sale has no parents' reply deadline.
-    ...(registration || portal ? [{ labelKey: "eventDetail.checklistDeadline", done: !!event.registrationDeadline, section: "prihlasky" as Tab, help: "prijeti-registrace" }] : []),
+    ...(registration || portal ? [{ labelKey: "eventDetail.checklistDeadline", done: !!event.registrationDeadline, section: "prihlasky", help: "prijeti-registrace" }] : []),
   ];
   const checklistDone = checklist.filter((c) => c.done).length;
 
-  // help = Nápověda topic for the tab (none for Plánování yet); group = the heading it sits under.
+  // The settings in two levels (2026-12-19): every sub-menu item with its group, its heading inside the group's
+  // sub-menu ("" = none) and its content. A group shows when it has an item.
   const signup = registration || portal || !!moduleAccess.mail;
-  const visibleSections: { key: Tab; labelKey: string; help?: string; group: SectionGroup }[] = [
-    { key: "akce", labelKey: "eventSettings.tabAkce", help: "uvod", group: "zaklad" },
-    ...(isAdmin ? [{ key: "moduly" as Tab, labelKey: "eventSettings.tabModules", group: "zaklad" as SectionGroup }] : []),
-    ...(isAdmin ? [{ key: "lide" as Tab, labelKey: "eventSettings.tabAccess", help: "pristup", group: "zaklad" as SectionGroup }] : []),
-    // Přihlašování (camp, členství) / Prodej (vstupenky).
-    ...(isAdmin && !isPublicEvent && signup ? [{ key: "prihlasky" as Tab, labelKey: "eventSettings.tabSignup", help: "prijeti-registrace", group: "prihlasovani" as SectionGroup }] : []),
-    ...(ticketsOn ? [{ key: "vstupenky" as Tab, labelKey: "eventSettings.tabTickets", help: "vstupenky", group: "prodej" as SectionGroup }] : []),
-    ...((isAdmin && portal) || ticketsOn ? [{ key: "portal" as Tab, labelKey: "eventSettings.tabPortal", group: (ticketsOn ? "prodej" : "prihlasovani") as SectionGroup }] : []),
-    ...(registration || ticketsOn ? [{ key: "verejna" as Tab, labelKey: "eventSettings.tabPublicPage", group: (ticketsOn ? "prodej" : "prihlasovani") as SectionGroup }] : []),
-    // Účastníci (camp, členství).
-    ...(roster ? [{ key: "ucastnici" as Tab, labelKey: "eventSettings.tabEventFields", help: "nastaveni-ucastnici-posta", group: "ucastnici" as SectionGroup }] : []),
-    ...(roster ? [{ key: "dokumenty" as Tab, labelKey: "eventSettings.tabDocs", help: "nastaveni-ucastnici-posta", group: "ucastnici" as SectionGroup }] : []),
-    ...(moduleAccess.health ? [{ key: "zdravi" as Tab, labelKey: "eventSettings.tabHealth", help: "nastaveni-zdravi", group: "ucastnici" as SectionGroup }] : []),
-    // Platby.
-    ...(registration || ticketsOn ? [{ key: "platba" as Tab, labelKey: ticketsOn ? "eventSettings.tabPaymentCheck" : "eventSettings.tabPriceAndPayment", help: ticketsOn ? "vstupenky" : undefined, group: "platby" as SectionGroup }] : []),
-    // Komunikace.
-    ...(roster || ticketsOn ? [{ key: "posta" as Tab, labelKey: "eventSettings.tabMail", help: "nastaveni-ucastnici-posta", group: "komunikace" as SectionGroup }] : []),
-    // Provoz.
-    ...(ticketsOn ? [{ key: "vchod" as Tab, labelKey: "eventSettings.tabDoor", help: "vstupenky", group: "provoz" as SectionGroup }] : []),
-    ...(moduleAccess.planning ? [{ key: "planovani" as Tab, labelKey: "eventSettings.tabPlanning", group: "provoz" as SectionGroup }] : []),
-    ...(moduleAccess.kitchen ? [{ key: "kuchyne" as Tab, labelKey: "kitchen.navSection", help: "kuchyne", group: "provoz" as SectionGroup }] : []),
-    // Peníze a rozpočty.
-    ...(bills ? [{ key: "uctenky" as Tab, labelKey: "eventSettings.tabBudgets", help: "kategorie-a-rozpocty", group: "penize" as SectionGroup }] : []),
-    // Osobní účtenky a platby (Vyúčtování): the Pokladník, where people pay, Fio, the texts with the links.
-    ...(moduleAccess.bills ? [{ key: "vyuctovani" as Tab, labelKey: "settlementLinks.settingsTab", help: "osobni-uctenky", group: "penize" as SectionGroup }] : []),
-    // Propojení.
-    { key: "pripojeni", labelKey: "eventSettings.tabDriveExports", help: "pripojeni", group: "propojeni" },
-  ];
-  const groupsInOrder: SectionGroup[] = ["zaklad", "prihlasovani", "prodej", "ucastnici", "platby", "komunikace", "provoz", "penize", "propojeni"];
-  const sectionGroups = groupsInOrder.map((g) => ({ id: g, items: visibleSections.filter((x) => x.group === g) })).filter((g) => g.items.length);
-  const currentHelp = visibleSections.find((s) => s.key === tab)?.help;
-
-  return (
-    <div className="max-w-6xl p-4 md:p-8">
-      <a href="/events" className="text-[13px] text-ink-secondary hover:text-ink">
-        ← {t("eventDetail.back")}
-      </a>
-
-      <h1 className="mb-1 mt-2 text-[22px] font-semibold text-ink">
-        {event.name}
-        {event.isTest && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 align-middle text-[12px] font-semibold text-amber-800">{t("testEvent.badge")}</span>}
-      </h1>
-      <p className="mb-3 text-[14px] text-ink-secondary">
-        {new Date(event.startDate).toLocaleDateString("cs-CZ")} –{" "}
-        {new Date(event.endDate).toLocaleDateString("cs-CZ")} ·{" "}
-        {event.status === "active" ? t("common.statusActive") : t("common.statusClosed")}
-        {event.status === "closed" && event.closedAt && (
-          <> · {t("eventDetail.closedAtLabel", { date: new Date(event.closedAt).toLocaleDateString("cs-CZ") })}</>
-        )}
-      </p>
-
-      {/* Closing / reopening the event: organization admins (audit 2026-11-05 P1). */}
-      {isAdmin && (
-      <div className="mb-4">
-        {event.status === "active" ? (
-          <button
-            onClick={handleClose}
-            disabled={lifecycleBusy}
-            className="rounded-lg border border-red-300 bg-paper-2 px-3 py-1.5 text-[13px] text-red-600 hover:bg-red-50 disabled:opacity-50"
-          >
-            {t("eventDetail.closeButton")}
-          </button>
-        ) : (
-          <button
-            onClick={handleReopen}
-            disabled={lifecycleBusy}
-            className="rounded-lg border border-pine/40 bg-paper-2 px-3 py-1.5 text-[13px] text-pine hover:bg-pine-bg disabled:opacity-50"
-          >
-            {t("eventDetail.reopenButton")}
-          </button>
-        )}
-        {lifecycleError && <p className="mt-1.5 text-[13px] text-red-600">{t(`eventDetail.error.${lifecycleError}`)}</p>}
+  const portalEvent = event.registrationConnected || event.kind === "membership";
+  const pageAccess = isAdmin || !!moduleAccess.participants || !!moduleAccess.tickets;
+  const sale: Tab = ticketsOn ? "prodej" : "prihlasovani";
+  type Item = { group: Tab; heading: string; id: string; label: string; content: React.ReactNode; note?: string; tone?: "own" | "muted" };
+  const item = (group: Tab, heading: string, id: string, label: string, content: React.ReactNode, extra: Partial<Item> = {}): Item => ({ group, heading, id, label, content, ...extra });
+  const mailKinds = (!roster ? [] : [
+                ...EMAIL_KINDS.filter((k) => !k.noTemplate && (!event || kindForEvent(k, event))).map((k) => {
+                  const own = !!emailUsage?.own.includes(k.purposeKey);
+                  const sent = emailUsage?.sent[logKeyOf(k.purposeKey)];
+                  const rules = (emailUsage?.rules ?? []).filter((r) => r.purposeKey === k.purposeKey);
+                  const usage = (
+                    <UsageLine
+                      parts={[
+                        { label: t("emailMenu.origin"), value: k.orgOnly ? t("emailMenu.orgOnly") : own ? t("emailMenu.ownCopy") : t("emailMenu.orgTemplate") },
+                        { label: t("emailMenu.usedWhere"), value: [k.launch === "elsewhere" ? t(`emailKinds.${k.id}.where`) : t(`emailMenu.launch.${k.launch}`), ...rules.map((r) => t("emailMenu.byRule", { cond: t(`automation.cond.${r.condition}`) === `automation.cond.${r.condition}` ? r.condition : t(`automation.cond.${r.condition}`) }))].join(" · ") },
+                        { label: t("emailMenu.sent"), value: sent ? t("emailMenu.sentInfo", { n: String(sent.count), date: new Date(sent.last).toLocaleDateString("cs-CZ") }) : t("emailMenu.never") },
+                      ]}
+                    />
+                  );
+                  return {
+                    id: k.purposeKey,
+                    group: emailGroupOf(k),
+                    label: t(`emailKinds.${k.id}.name`),
+                    note: k.orgOnly ? t("emailMenu.noteOrg") : own ? `● ${t("emailMenu.noteOwn")}` : undefined,
+                    tone: (k.orgOnly ? "muted" : own ? "own" : undefined) as "own" | "muted" | undefined,
+                    content: k.orgOnly ? (
+                      <div id={`tpl-${k.purposeKey}`}>
+                        {usage}
+                        <h3 className="mb-1 text-[15px] font-semibold text-ink">{t(`emailKinds.${k.id}.name`)}</h3>
+                        <p className="text-[13px] text-ink-secondary">
+                          {t("emailKinds.orgOnlyHint")}{" "}
+                          <a href={templateEditHref(id, k)} className="text-ember hover:underline">{t("emailKinds.editInOrg")}</a>
+                        </p>
+                      </div>
+                    ) : kindAllowed(k, moduleAccess) ? (
+                      <div id={`tpl-${k.purposeKey}`}>
+                        {usage}
+                        <EmailTemplateAdmin scope="event" eventId={id} purposeKey={k.purposeKey} label={t(`emailKinds.${k.id}.name`)} bodyOnly={k.bodyOnly} />
+                      </div>
+                    ) : (
+                      <div id={`tpl-${k.purposeKey}`}>
+                        <h3 className="mb-1 text-[15px] font-semibold text-ink">{t(`emailKinds.${k.id}.name`)}</h3>
+                        <p className="text-[13px] text-ink-secondary">{t(`emailKinds.needs.${k.module}`)}</p>
+                      </div>
+                    ),
+                  };
+                }),
+  ]).map((k) => ({ ...k, heading: k.group, group: "komunikace" as Tab }) as Item);
+  const items: Item[] = [
+    // 1 · Základní nastavení
+    item("zaklad", "", "akce", t("eventSettings.tabAkce"), (
+      <div className="grid gap-6 2xl:grid-cols-2">
+        {isAdmin && <EventBasicsForm event={event} onSaved={load} t={t} />}
+        {isAdmin && event.kind === "event" && (registration || portal) && <MembershipYearCard event={event} onSaved={load} t={t} />}
+        {isSuperAdmin && <EventCostCard eventId={id} t={t} />}
+        {!isAdmin && <p className="rounded-lg bg-paper-2 px-3 py-2 text-[13px] text-ink-secondary">{t("eventSettings.adminManaged")}</p>}
       </div>
-      )}
+    )),
+    ...(isAdmin ? [item("zaklad", "", "moduly", t("eventSettings.tabModules"), <ModulesTab eventId={id} t={t} />), item("zaklad", "", "pristup", t("eventSettings.tabAccess"), <AccessTab eventId={id} kind={event.kind} t={t} />)] : []),
 
-      <div className="mb-6 rounded-lg border border-mist bg-paper-2 p-3">
-        <p className="mb-2 text-[13px] font-medium text-ink">
-          {t("eventDetail.checklistTitle", { done: String(checklistDone), total: String(checklist.length) })}
-        </p>
-        {/* U1 (audit 2026-11-05): done = ticked and quiet; to do = an empty circle and the task, a link to its tab. */}
-        <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-          {checklist.map((item) => (
-            <li key={item.labelKey} className="flex items-center gap-1.5 text-[13px]">
-              <span aria-hidden="true" className={item.done ? "text-pine" : "text-ink-secondary"}>
-                {item.done ? "✓" : "○"}
-              </span>
-              <button type="button" onClick={() => setTab(item.section)} className={item.done ? "text-left text-ink-secondary hover:underline" : "text-left text-ink hover:text-ember hover:underline"}>
-                {item.done ? t(item.labelKey) : t(`${item.labelKey}Task`)}
-                <span className="sr-only"> – {t(item.done ? "eventDetail.checklistDone" : "eventDetail.checklistTodo")}</span>
-              </button>
-              {!item.done && <HelpLink slug={item.help} />}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="flex flex-col gap-6 md:flex-row">
-        {/* Narrow screens: a select instead of the vertical list (Part 5: "works on
-            narrow screens as a select"). */}
-        <select
-          value={tab}
-          onChange={(e) => setTab(e.target.value as Tab)}
-          className={inputClass + " md:hidden"}
-        >
-          {sectionGroups.map((g) => (
-            <optgroup key={g.id} label={t(`eventSettings.group.${g.id}`)}>
-              {g.items.map((s) => (
-                <option key={s.key} value={s.key}>
-                  {t(s.labelKey)}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-        {currentHelp && (
-          <Link href={`/napoveda#${currentHelp}`} className="-mt-4 self-end text-[12px] text-ember hover:underline md:hidden">
-            {t("help.link")}
-          </Link>
-        )}
-        <nav className="hidden w-48 shrink-0 flex-col gap-0.5 self-start md:sticky md:top-4 md:flex">
-          {sectionGroups.map((g) => (
-            <Fragment key={g.id}>
-              <span className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-ink-secondary first:pt-0">{t(`eventSettings.group.${g.id}`)}</span>
-          {g.items.map((s) => (
-            <div
-              key={s.key}
-              className={
-                "flex items-center rounded-lg pr-2 " +
-                (tab === s.key ? "bg-ember/15 text-ink" : "text-ink-secondary hover:bg-paper-2 hover:text-ink")
-              }
-            >
-              <button onClick={() => setTab(s.key)} className="flex-1 px-3 py-2 text-left text-[13px] font-medium">
-                {t(s.labelKey)}
-              </button>
-              {s.help && <HelpLink slug={s.help} />}
-            </div>
-          ))}
-            </Fragment>
-          ))}
-        </nav>
-
-        <div className="min-w-0 flex-1">
-          {tab === "akce" && (
-            <div className="flex flex-col gap-6">
-              {isAdmin && <EventBasicsForm event={event} onSaved={load} t={t} />}
-              {isAdmin && event.kind === "event" && (registration || portal) && <MembershipYearCard event={event} onSaved={load} t={t} />}
-              {isSuperAdmin && <EventCostCard eventId={id} t={t} />}
-              {!isAdmin && <p className="rounded-lg bg-paper-2 px-3 py-2 text-[13px] text-ink-secondary">{t("eventSettings.adminManaged")}</p>}
-            </div>
-          )}
-
-          {tab === "moduly" && isAdmin && <ModulesTab eventId={id} t={t} />}
-
-          {/* Přihlášky (2026-12-19): the event's registration setup (type, connection, linking to Lidé), the parents'
-              reply deadline and Dotazník -- before split between Akce and Portál rodičů. */}
-          {tab === "prihlasky" && isAdmin && !isPublicEvent && (
-            <div className="flex flex-col gap-6">
-              {portal && event && <RegistrationSettings key={event.id} eventId={id} event={event} onSaved={load} t={t} part="setup" />}
-              {/* Parents' reply deadline + Dotazník: camp-only (R4-7); a ticket sale sets its deadline in Vstupenky. */}
-              {isAdmin && (registration || portal || !!moduleAccess.mail) && (
-              <div>
+    // 2 · Přihlašování (camp, členství)
+    ...(isAdmin && !isPublicEvent && portal ? [item("prihlasovani", "prihlasky", "typ", t("eventSettings.signupSetup"), <RegistrationSettings key={event.id} eventId={id} event={event} onSaved={load} t={t} part="setup" />)] : []),
+    ...(isAdmin && !isPublicEvent && signup
+      ? [item("prihlasovani", "prihlasky", "termin", t("eventSettings.signupDeadline"), (
+          <div>
                 <h3 className="mb-3 text-[15px] font-semibold text-ink">{t("eventDetail.registrationInfoTitle")}</h3>
                 {feeError && <p className="mb-3 text-[13px] text-red-600">{feeError}</p>}
                 <form onSubmit={handleSaveFeeSettings} className="flex max-w-md flex-col gap-2">
@@ -610,61 +526,163 @@ export default function EventDetailPage({
                     </button>
                   </div>
                 </form>
-              </div>
+          </div>
+        ))]
+      : []),
+    ...(isAdmin && !isPublicEvent && portal
+      ? portalEvent
+        ? [item("prihlasovani", "portal", "nabidka", t("eventSettings.portalOffer"), <PortalSettings eventId={id} event={event} onSaved={load} t={t} />), item("prihlasovani", "portal", "karta", t("portalCard.title"), <PortalCardLayout eventId={id} t={t} />)]
+        : [item("prihlasovani", "portal", "nabidka", t("eventSettings.portalOffer"), <p className="text-[13px] text-ink-secondary">{t("portalTab.notConnected")}</p>)]
+      : []),
+
+    // 2 · Prodej (vstupenky)
+    ...(ticketsOn
+      ? [
+          item("prodej", "vstupenky", "druhy", t("ticketSettings.typesMenu"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="types" />),
+          item("prodej", "vstupenky", "limity", t("ticketSettings.limitsTitle"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="limits" />),
+          item("prodej", "vstupenky", "otazky", t("ticketSettings.questionsTitle"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="questions" />),
+          item("prodej", "portal", "nabidka", t("eventSettings.portalTicketsOffer"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="portal" />),
+        ]
+      : []),
+    // Veřejná stránka (both)
+    ...((registration || ticketsOn) && pageAccess
+      ? [
+          item(sale, "verejna", "stranka", t("publicPage.menuPage"), event.registrationConnected || event.kind === "membership" || isPublicEvent ? <PublicRegistrationSettings eventId={id} event={event} onSaved={load} t={t} /> : <p className="text-[13px] text-ink-secondary">{t("publicTab.notConnected")}</p>),
+          // This event's own look of its page, over the organization's (Organizace -> Vzhled).
+          item(sale, "verejna", "vzhled", t("publicPage.menuLook"), <AppearanceEditor eventId={id} tickets={isPublicEvent} />),
+          item(sale, "verejna", "texty", t("publicPage.menuTexts"), isPublicEvent ? <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="texts" /> : <PublicTextsEditor eventId={id} />),
+        ]
+      : []),
+
+    // 3 · Účastníci
+    ...(roster
+      ? [
+          // Pole akce: with Pole on, a summary + links there; the old editor only without it.
+          item("ucastnici", "", "pole", t("eventSettings.tabEventFields"), isAdmin && features.includes("fields_manager") ? <EventFieldsSummary eventId={id} t={t} /> : <ParticipantFieldAdmin scope="event" eventId={id} label={t("eventSettings.tabParticipants")} />),
+          item("ucastnici", "", "dokumenty", t("eventSettings.tabDocuments"), <ListTemplateAdmin kind="document" scope="event" eventId={id} label={t("eventSettings.tabDocuments")} />),
+        ]
+      : []),
+    ...(moduleAccess.health
+      ? [
+          item("ucastnici", "zdravi", "poznamky", t("healthNotes.title"), (
+            <div className="flex flex-col gap-4">
+              <HealthNotesSettings eventId={id} />
+              <a href={`/events/${id}/health/send-summaries`} className="text-[13px] text-ember hover:underline">{t("bulkSendSummaries.entryPoint")}</a>
+            </div>
+          )),
+          item("ucastnici", "zdravi", "leky", t("medsSettings.title"), <MedsPageSettingsCard eventId={id} />),
+          item("ucastnici", "zdravi", "katalog", t("healthTemplatesPage.tabMeds"), <ListTemplateAdmin kind="med" scope="event" eventId={id} label={t("healthTemplatesPage.tabMeds")} />),
+          item("ucastnici", "zdravi", "casy", t("eventHealthTab.slotsLabel"), <ListTemplateAdmin kind="slot" scope="event" eventId={id} label={t("eventHealthTab.slotsLabel")} />),
+          item("ucastnici", "zdravi", "situace", t("healthTemplatesPage.tabSituations"), <ListTemplateAdmin kind="situation" scope="event" eventId={id} label={t("healthTemplatesPage.tabSituations")} />),
+        ]
+      : []),
+
+    // 4 · Platby
+    ...(registration && !isPublicEvent
+      ? (["price", "vs", "qr", "confirm", "special"] as const).map((p) => item("platby", "", p === "price" ? "cena" : p === "vs" ? "vs" : p === "qr" ? "qr" : p === "confirm" ? "potvrzeni" : "zvlastni", t(`paymentSettings.menu.${p}`), <PaymentSettings key={event.id} eventId={id} event={event} isAdmin={isAdmin} onSaved={load} t={t} part={p} />))
+      : []),
+    ...(ticketsOn
+      ? [
+          item("platby", "", "ucet", t("ticketSettings.accountMenu"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="account" />),
+          item("platby", "", "nezaplacene", t("ticketSettings.unpaidTitle"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="unpaid" />),
+        ]
+      : []),
+
+    // 5 · Komunikace (Pošta): one template at a time; the editors are unchanged (attachments, CC, text versions).
+    ...(ticketsOn
+      ? [
+          ...([
+            [TICKET_ORDER_PURPOSE_KEY, "tplOrder"],
+            [TICKET_REMINDER_PURPOSE_KEY, "tplReminder"],
+            [TICKET_SEND_PURPOSE_KEY, "tplSend"],
+            [TICKET_CANCEL_PURPOSE_KEY, "tplCancel"],
+          ] as const).map(([key, label]) =>
+            item("komunikace", "tickets", key, t(`ticketSettings.${label}Short`), <EmailTemplateAdmin scope="event" eventId={id} purposeKey={key} label={t(`ticketSettings.${label}`)} />, {
+              note: emailUsage?.own.includes(key) ? `● ${t("emailMenu.noteOwn")}` : undefined,
+              tone: emailUsage?.own.includes(key) ? "own" : undefined,
+            })
+          ),
+          item("komunikace", "tickets", "vstupenka", t("ticketSettings.tplTicketShort"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="ticket" />),
+          item("komunikace", "tickets", "kopie", t("ticketSettings.copyTitle"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="copy" />),
+        ]
+      : []),
+    ...(roster
+      ? [
+          item("komunikace", "auto", "automatizace", t("automation.rulesTitle"), <AutomationSettings eventId={id} t={t} part="rules" />, { note: emailUsage ? String(emailUsage.rules.length || "") : undefined }),
+          item("komunikace", "auto", "kopie-pole", t("automation.ccMenu"), <AutomationSettings eventId={id} t={t} part="cc" />),
+          ...(portalEvent ? [item("komunikace", "auto", "pripominka", t("inviteReminder.menu"), <AutomationSettings eventId={id} t={t} part="invite" />)] : []),
+        ]
+      : []),
+    ...mailKinds,
+    ...(roster ? [item("komunikace", "custom", "vlastni", t("emailMenu.custom"), <CustomEmailTemplates scope="event" eventId={id} />)] : []),
+    // Schránka: the sending mailbox for every event that sends, with the Mail module's label + sync.
+    ...(roster || ticketsOn
+      ? [item("komunikace", "mailbox", "schranka", t("emailMenu.mailbox"), (
+                    <div className="flex flex-col gap-6">
+              {mailConnect === "connected" && (
+                <p className="rounded-lg bg-green-50 px-3 py-2 text-[13px] text-green-700">
+                  {t("senderEmailField.connectSuccessBanner")}
+                </p>
               )}
+              {mailConnect === "error" && (
+                <p className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">
+                  {t("senderEmailField.connectErrorBanner")}
+                </p>
+              )}
+              {(roster || moduleAccess.tickets) && (
+                <>
+                  <SenderEmailField eventId={id} purpose={moduleAccess.mail ? "mail" : "health"} />
+                  {mySignature && (
+                    <p className="text-[12px] text-ink-secondary">
+                      {t("eventDetail.signedAsLabel", { name: mySignature.emailSignature || mySignature.displayName })}{" "}
+                      <a href="/settings" className="text-ember hover:underline">
+                        {t("eventDetail.signedAsChangeLink")}
+                      </a>
+                    </p>
+                  )}
+                </>
+              )}
+                      {moduleAccess.mail && (
+                        <>
+                          <MailDoneLabelSettings eventId={id} event={event} t={t} />
+                            <MailSyncSettings eventId={id} event={event} onSynced={load} t={t} />
+                            <div>
+                              <a href={`/events/${id}/mail`} className="text-[13px] text-ember hover:underline">
+                                {t("mailTab.openInboxLink")}
+                              </a>
+                            </div>
+                        </>
+                      )}
+                    </div>
+        ))]
+      : []),
+
+    // 6 · Provoz
+    ...(ticketsOn ? [item("provoz", "", "vchod", t("eventSettings.tabDoor"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="door" />)] : []),
+    ...(moduleAccess.planning
+      ? [
+          item("provoz", "planovani", "plan", t("planSettings.menu"), (
+            <div className="flex flex-col gap-4">
+              <PlanningEventSettings eventId={id} />
+              <div className="flex gap-4">
+                <a href={`/events/${id}/planning/activities`} className="text-[13px] text-ember hover:underline">{t("planActivities.title")}</a>
+                <a href={`/events/${id}/planning`} className="text-[13px] text-ember hover:underline">{t("nav.planning")}</a>
+              </div>
             </div>
-          )}
+          )),
+          item("provoz", "planovani", "kat1", t("planLists.primaryCategoriesLabel"), <ListTemplateAdmin kind="plan_category" scope="event" eventId={id} categoryGroup="primary" label={t("planLists.primaryCategoriesLabel")} />),
+          item("provoz", "planovani", "kat2", t("planLists.secondaryCategoriesLabel"), <ListTemplateAdmin kind="plan_category" scope="event" eventId={id} categoryGroup="secondary" label={t("planLists.secondaryCategoriesLabel")} />),
+          item("provoz", "planovani", "mista", t("planLists.locationsLabel"), <ListTemplateAdmin kind="plan_location" scope="event" eventId={id} label={t("planLists.locationsLabel")} />),
+          item("provoz", "planovani", "vedouci", t("planLists.leadersLabel"), <ListTemplateAdmin kind="plan_leader" scope="event" eventId={id} label={t("planLists.leadersLabel")} />),
+          item("provoz", "planovani", "dny", t("planLists.dayTemplatesLabel"), <ListTemplateAdmin kind="plan_day_template" scope="event" eventId={id} label={t("planLists.dayTemplatesLabel")} />),
+        ]
+      : []),
+    ...(moduleAccess.kitchen ? [item("provoz", "", "kuchyne", t("kitchen.navSection"), <KitchenSettings eventId={id} />)] : []),
 
-          {/* Platba a účet: prices, payment account, variable symbol, QR, Dokument platby, bank check. */}
-          {tab === "platba" && event && !isPublicEvent && <PaymentSettings key={event.id} eventId={id} event={event} isAdmin={isAdmin} onSaved={load} t={t} />}
-          {tab === "platba" && ticketsOn && <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="payment" />}
-
-          {/* Portál rodičů: registrace a členství + portal settings + karta přihlášky. */}
-          {tab === "portal" && isAdmin && event && !isPublicEvent && <RegistrationSettings key={event.id} eventId={id} event={event} onSaved={load} t={t} part="portal" />}
-          {tab === "portal" && ticketsOn && <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="portal" />}
-
-          {/* Veřejná přihláška: the public page + the special price rules (registration only;
-              the plain člen/nečlen prices stay under Akce for standard events). */}
-          {tab === "verejna" && event && (
-            <TemplateMenu
-              groups={[{ id: "page", label: t("eventSettings.tabPublicPage") }]}
-              items={[
-                {
-                  id: "stranka",
-                  group: "page",
-                  label: t("publicPage.menuPage"),
-                  // The public page: admins, and people with Účastníci / Vstupenky.
-                  content:
-                    (isAdmin || moduleAccess.participants || moduleAccess.tickets) && (event.registrationConnected || event.kind === "membership" || event.kind === "public_event") ? (
-                      <PublicRegistrationSettings eventId={id} event={event} onSaved={load} t={t} />
-                    ) : (
-                      <p className="text-[13px] text-ink-secondary">{t("publicTab.notConnected")}</p>
-                    ),
-                },
-                // This event's own look of its page, over the organization's (Organizace -> Vzhled).
-                ...(isAdmin || moduleAccess.participants || moduleAccess.tickets ? [{ id: "vzhled", group: "page", label: t("publicPage.menuLook"), content: <AppearanceEditor eventId={id} tickets={isPublicEvent} /> }] : []),
-                ...(isAdmin || moduleAccess.participants || moduleAccess.tickets
-                  ? [{ id: "texty", group: "page", label: t("publicPage.menuTexts"), content: isPublicEvent ? <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="texts" /> : <PublicTextsEditor eventId={id} /> }]
-                  : []),
-              ]}
-            />
-          )}
-
-          {tab === "lide" && isAdmin && <AccessTab eventId={id} kind={event.kind} t={t} />}
-
-          {tab === "vstupenky" && ticketsOn && <TicketSettings eventId={id} isAdmin={isAdmin} t={t} />}
-          {tab === "vchod" && ticketsOn && <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="door" />}
-
-          {tab === "pripojeni" && (
-            <div className="flex flex-col gap-6">
-              <DriveSettingsTab eventId={id} event={event} driveConnect={driveConnect} onSaved={load} readOnly={!isAdmin} />
-              {/* Google Sheets kept up to date from the app (2026-11-27, src/lib/sheet-export.ts). */}
-              {isAdmin && <SheetExportsSettings eventId={id} t={t} />}
-            </div>
-          )}
-
-          {tab === "uctenky" && (
-            <>
+    // 7 · Peníze a rozpočty
+    ...(bills
+      ? [item("penize", "", "rozpocty", t("eventSettings.tabBudgets"), (
+          <div>
               {error && <p className="mb-4 text-[14px] text-red-600">{error}</p>}
 
               <div className="mb-3 flex items-center justify-between">
@@ -772,183 +790,145 @@ export default function EventDetailPage({
                   {t("eventDetail.addCategory")}
                 </button>
               </form>
-            </>
-          )}
+          </div>
+        ))]
+      : []),
+    // Osobní účtenky a platby (Vyúčtování): the Pokladník, where people pay, Fio, the texts with the links.
+    ...(moduleAccess.bills ? [item("penize", "", "vyuctovani", t("settlementLinks.settingsTab"), <SettlementSettings eventId={id} t={t} />)] : []),
 
-          {/* Pole akce (2026-12-19): with Pole on, a summary + links there; the old editor only without it. */}
-          {tab === "ucastnici" && roster && (isAdmin && features.includes("fields_manager") ? <EventFieldsSummary eventId={id} t={t} /> : <ParticipantFieldAdmin scope="event" eventId={id} label={t("eventSettings.tabParticipants")} />)}
+    // 8 · Propojení
+    item("propojeni", "", "drive", t("driveSettings.title"), <DriveSettingsTab eventId={id} event={event} driveConnect={driveConnect} onSaved={load} readOnly={!isAdmin} />),
+    // Google Sheets kept up to date from the app (2026-11-27, src/lib/sheet-export.ts).
+    ...(isAdmin ? [item("propojeni", "", "exporty", t("sheetExports.title"), <SheetExportsSettings eventId={id} t={t} />)] : []),
+  ];
+  // The main menu: the groups this event has, with an icon and the help topic.
+  const GROUP_META: Record<Tab, { icon: React.ComponentType<{ className?: string }>; help?: string }> = {
+    zaklad: { icon: Settings2, help: "uvod" },
+    prihlasovani: { icon: ClipboardList, help: "prijeti-registrace" },
+    prodej: { icon: Ticket, help: "vstupenky" },
+    ucastnici: { icon: Users, help: "nastaveni-ucastnici-posta" },
+    platby: { icon: CreditCard, help: "prijeti-registrace" },
+    komunikace: { icon: Mail, help: "nastaveni-ucastnici-posta" },
+    provoz: { icon: Wrench },
+    penize: { icon: Wallet, help: "kategorie-a-rozpocty" },
+    propojeni: { icon: Link2, help: "pripojeni" },
+  };
+  const groups = GROUPS.filter((g) => items.some((i) => i.group === g));
+  const current: Tab = groups.includes(tab) ? tab : "zaklad";
+  const currentHelp = GROUP_META[current].help;
+  // Headings inside a group's sub-menu, in this order; "" = items without a heading (first).
+  const HEADINGS: Record<string, string> = {
+    "": "", prihlasky: t("eventSettings.tabSignup"), portal: t("eventSettings.tabPortal"), verejna: t("eventSettings.tabPublicPage"), vstupenky: t("eventSettings.tabTickets"),
+    zdravi: t("eventSettings.tabHealth"), tickets: t("emailMenu.groupTickets"), auto: t("emailMenu.groupAuto"),
+    ...Object.fromEntries(EMAIL_GROUP_ORDER.map((g) => [g, t(`emailMenu.group.${g}`)])),
+    custom: t("emailMenu.groupCustom"), mailbox: t("emailMenu.groupMailbox"), planovani: t("eventSettings.tabPlanning"),
+  };
+  const groupItems = items.filter((i) => i.group === current);
+  const headings = [...new Set(groupItems.map((i) => i.heading))].sort((a, b) => Object.keys(HEADINGS).indexOf(a) - Object.keys(HEADINGS).indexOf(b));
 
-          {tab === "zdravi" && moduleAccess.health && (
-            <div className="flex flex-col gap-6">
-              <HealthNotesSettings eventId={id} />
-              <MedsPageSettingsCard eventId={id} />
-              <ListTemplateAdmin kind="med" scope="event" eventId={id} label={t("healthTemplatesPage.tabMeds")} />
-              <ListTemplateAdmin kind="slot" scope="event" eventId={id} label={t("eventHealthTab.slotsLabel")} />
-              <ListTemplateAdmin kind="situation" scope="event" eventId={id} label={t("healthTemplatesPage.tabSituations")} />
-              <p className="text-[13px] text-ink-secondary">
-                {t("eventSettings.healthTemplateMoved")}{" "}
-                <button onClick={() => setTab("posta")} className="text-ember hover:underline">
-                  {t("eventSettings.tabMail")}
+  return (
+    <div className="w-full p-4 md:p-8">
+      <a href="/events" className="text-[13px] text-ink-secondary hover:text-ink">
+        ← {t("eventDetail.back")}
+      </a>
+
+      <h1 className="mb-1 mt-2 text-[22px] font-semibold text-ink">
+        {event.name}
+        {event.isTest && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 align-middle text-[12px] font-semibold text-amber-800">{t("testEvent.badge")}</span>}
+      </h1>
+      <p className="mb-3 text-[14px] text-ink-secondary">
+        {new Date(event.startDate).toLocaleDateString("cs-CZ")} –{" "}
+        {new Date(event.endDate).toLocaleDateString("cs-CZ")} ·{" "}
+        {event.status === "active" ? t("common.statusActive") : t("common.statusClosed")}
+        {event.status === "closed" && event.closedAt && (
+          <> · {t("eventDetail.closedAtLabel", { date: new Date(event.closedAt).toLocaleDateString("cs-CZ") })}</>
+        )}
+      </p>
+
+      {/* Closing / reopening the event: organization admins (audit 2026-11-05 P1). */}
+      {isAdmin && (
+      <div className="mb-4">
+        {event.status === "active" ? (
+          <button
+            onClick={handleClose}
+            disabled={lifecycleBusy}
+            className="rounded-lg border border-red-300 bg-paper-2 px-3 py-1.5 text-[13px] text-red-600 hover:bg-red-50 disabled:opacity-50"
+          >
+            {t("eventDetail.closeButton")}
+          </button>
+        ) : (
+          <button
+            onClick={handleReopen}
+            disabled={lifecycleBusy}
+            className="rounded-lg border border-pine/40 bg-paper-2 px-3 py-1.5 text-[13px] text-pine hover:bg-pine-bg disabled:opacity-50"
+          >
+            {t("eventDetail.reopenButton")}
+          </button>
+        )}
+        {lifecycleError && <p className="mt-1.5 text-[13px] text-red-600">{t(`eventDetail.error.${lifecycleError}`)}</p>}
+      </div>
+      )}
+
+      <div className="mb-6 rounded-lg border border-mist bg-paper-2 p-3">
+        <p className="mb-2 text-[13px] font-medium text-ink">
+          {t("eventDetail.checklistTitle", { done: String(checklistDone), total: String(checklist.length) })}
+        </p>
+        {/* U1 (audit 2026-11-05): done = ticked and quiet; to do = an empty circle and the task, a link to its tab. */}
+        <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+          {checklist.map((item) => (
+            <li key={item.labelKey} className="flex items-center gap-1.5 text-[13px]">
+              <span aria-hidden="true" className={item.done ? "text-pine" : "text-ink-secondary"}>
+                {item.done ? "✓" : "○"}
+              </span>
+              <button type="button" onClick={() => go(item.section)} className={item.done ? "text-left text-ink-secondary hover:underline" : "text-left text-ink hover:text-ember hover:underline"}>
+                {item.done ? t(item.labelKey) : t(`${item.labelKey}Task`)}
+                <span className="sr-only"> – {t(item.done ? "eventDetail.checklistDone" : "eventDetail.checklistTodo")}</span>
+              </button>
+              {!item.done && <HelpLink slug={item.help} />}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="flex flex-col gap-6 md:flex-row">
+        {/* Narrow screens: a select instead of the vertical list (Part 5: "works on
+            narrow screens as a select"). */}
+        <select value={current} onChange={(e) => go(e.target.value)} aria-label={t("eventSettings.menuLabel")} className={inputClass + " md:hidden"}>
+          {groups.map((g) => (
+            <option key={g} value={g}>
+              {t(`eventSettings.group.${g}`)}
+            </option>
+          ))}
+        </select>
+        {currentHelp && (
+          <Link href={`/napoveda#${currentHelp}`} className="-mt-4 self-end text-[12px] text-ember hover:underline md:hidden">
+            {t("help.link")}
+          </Link>
+        )}
+        {/* The main level: the groups -- bigger, with an icon, clearly not a sub-menu item. */}
+        <nav aria-label={t("eventSettings.menuLabel")} className="hidden w-56 shrink-0 flex-col gap-1 self-start md:sticky md:top-4 md:flex">
+          {groups.map((g) => {
+            const Icon = GROUP_META[g].icon;
+            const on = current === g;
+            return (
+              <div key={g} className={"flex items-center rounded-xl pr-2 " + (on ? "bg-ink text-white" : "text-ink hover:bg-paper-2")}>
+                <button onClick={() => go(g)} aria-current={on ? "page" : undefined} className="flex flex-1 items-center gap-2.5 px-3 py-2.5 text-left text-[14px] font-semibold">
+                  <Icon className={"h-4 w-4 shrink-0 " + (on ? "text-white" : "text-ink-secondary")} />
+                  {t(`eventSettings.group.${g}`)}
                 </button>
-              </p>
-              <div>
-                <a href={`/events/${id}/health/send-summaries`} className="text-[13px] text-ember hover:underline">
-                  {t("bulkSendSummaries.entryPoint")}
-                </a>
+                {GROUP_META[g].help && !on && <HelpLink slug={GROUP_META[g].help!} />}
               </div>
-            </div>
-          )}
-          {/* Mail (2026-11-29): a sub-menu by type, one template open at a time (src/components/email/TemplateMenu.tsx).
-              The editors are unchanged: attachments, CC, "Různý text podle podmínky". */}
-          {tab === "posta" && (roster || ticketsOn) && (
-            <TemplateMenu
-              groups={[
-                { id: "tickets", label: t("emailMenu.groupTickets") },
-                { id: "auto", label: t("emailMenu.groupAuto") },
-                ...EMAIL_GROUP_ORDER.map((g) => ({ id: g, label: t(`emailMenu.group.${g}`) })),
-                { id: "custom", label: t("emailMenu.groupCustom") },
-                { id: "mailbox", label: t("emailMenu.groupMailbox") },
-              ]}
-              items={[
-                // Ticket sales (public events): the three order e-mails and the ticket itself (PDF), moved here from Vstupenky.
-                ...(ticketsOn
-                  ? [
-                      ...([
-                        [TICKET_ORDER_PURPOSE_KEY, "tplOrder"],
-                        [TICKET_REMINDER_PURPOSE_KEY, "tplReminder"],
-                        [TICKET_SEND_PURPOSE_KEY, "tplSend"],
-                        [TICKET_CANCEL_PURPOSE_KEY, "tplCancel"],
-                      ] as const).map(([key, label]) => ({
-                        id: key,
-                        group: "tickets",
-                        label: t(`ticketSettings.${label}Short`),
-                        note: emailUsage?.own.includes(key) ? `● ${t("emailMenu.noteOwn")}` : undefined,
-                        tone: (emailUsage?.own.includes(key) ? "own" : undefined) as "own" | undefined,
-                        content: <EmailTemplateAdmin scope="event" eventId={id} purposeKey={key} label={t(`ticketSettings.${label}`)} />,
-                      })),
-                      { id: "vstupenka", group: "tickets", label: t("ticketSettings.tplTicketShort"), content: <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="ticket" /> },
-                      { id: "kopie", group: "tickets", label: t("ticketSettings.copyTitle"), content: <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="copy" /> },
-                    ]
-                  : []),
-                ...(!roster ? [] : [
-                { id: "automatizace", group: "auto", label: t("emailMenu.automation"), note: emailUsage ? String(emailUsage.rules.length || "") : undefined, content: <AutomationSettings eventId={id} t={t} /> },
-                ...EMAIL_KINDS.filter((k) => !k.noTemplate && (!event || kindForEvent(k, event))).map((k) => {
-                  const own = !!emailUsage?.own.includes(k.purposeKey);
-                  const sent = emailUsage?.sent[logKeyOf(k.purposeKey)];
-                  const rules = (emailUsage?.rules ?? []).filter((r) => r.purposeKey === k.purposeKey);
-                  const usage = (
-                    <UsageLine
-                      parts={[
-                        { label: t("emailMenu.origin"), value: k.orgOnly ? t("emailMenu.orgOnly") : own ? t("emailMenu.ownCopy") : t("emailMenu.orgTemplate") },
-                        { label: t("emailMenu.usedWhere"), value: [k.launch === "elsewhere" ? t(`emailKinds.${k.id}.where`) : t(`emailMenu.launch.${k.launch}`), ...rules.map((r) => t("emailMenu.byRule", { cond: t(`automation.cond.${r.condition}`) === `automation.cond.${r.condition}` ? r.condition : t(`automation.cond.${r.condition}`) }))].join(" · ") },
-                        { label: t("emailMenu.sent"), value: sent ? t("emailMenu.sentInfo", { n: String(sent.count), date: new Date(sent.last).toLocaleDateString("cs-CZ") }) : t("emailMenu.never") },
-                      ]}
-                    />
-                  );
-                  return {
-                    id: k.purposeKey,
-                    group: emailGroupOf(k),
-                    label: t(`emailKinds.${k.id}.name`),
-                    note: k.orgOnly ? t("emailMenu.noteOrg") : own ? `● ${t("emailMenu.noteOwn")}` : undefined,
-                    tone: (k.orgOnly ? "muted" : own ? "own" : undefined) as "own" | "muted" | undefined,
-                    content: k.orgOnly ? (
-                      <div id={`tpl-${k.purposeKey}`}>
-                        {usage}
-                        <h3 className="mb-1 text-[15px] font-semibold text-ink">{t(`emailKinds.${k.id}.name`)}</h3>
-                        <p className="text-[13px] text-ink-secondary">
-                          {t("emailKinds.orgOnlyHint")}{" "}
-                          <a href={templateEditHref(id, k)} className="text-ember hover:underline">{t("emailKinds.editInOrg")}</a>
-                        </p>
-                      </div>
-                    ) : kindAllowed(k, moduleAccess) ? (
-                      <div id={`tpl-${k.purposeKey}`}>
-                        {usage}
-                        <EmailTemplateAdmin scope="event" eventId={id} purposeKey={k.purposeKey} label={t(`emailKinds.${k.id}.name`)} bodyOnly={k.bodyOnly} />
-                      </div>
-                    ) : (
-                      <div id={`tpl-${k.purposeKey}`}>
-                        <h3 className="mb-1 text-[15px] font-semibold text-ink">{t(`emailKinds.${k.id}.name`)}</h3>
-                        <p className="text-[13px] text-ink-secondary">{t(`emailKinds.needs.${k.module}`)}</p>
-                      </div>
-                    ),
-                  };
-                }),
-                { id: "vlastni", group: "custom", label: t("emailMenu.custom"), content: <CustomEmailTemplates scope="event" eventId={id} /> },
-              ]),
-                // Schránka (2026-12-19): the sending mailbox for every event that sends, with the Mail module's label + sync.
-                {
-                  id: "schranka",
-                  group: "mailbox",
-                  label: t("emailMenu.mailbox"),
-                  content: (
-                    <div className="flex flex-col gap-6">
-              {mailConnect === "connected" && (
-                <p className="rounded-lg bg-green-50 px-3 py-2 text-[13px] text-green-700">
-                  {t("senderEmailField.connectSuccessBanner")}
-                </p>
-              )}
-              {mailConnect === "error" && (
-                <p className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">
-                  {t("senderEmailField.connectErrorBanner")}
-                </p>
-              )}
-              {(roster || moduleAccess.tickets) && (
-                <>
-                  <SenderEmailField eventId={id} purpose={moduleAccess.mail ? "mail" : "health"} />
-                  {mySignature && (
-                    <p className="text-[12px] text-ink-secondary">
-                      {t("eventDetail.signedAsLabel", { name: mySignature.emailSignature || mySignature.displayName })}{" "}
-                      <a href="/settings" className="text-ember hover:underline">
-                        {t("eventDetail.signedAsChangeLink")}
-                      </a>
-                    </p>
-                  )}
-                </>
-              )}
-                      {moduleAccess.mail && (
-                        <>
-                          <MailDoneLabelSettings eventId={id} event={event} t={t} />
-                            <MailSyncSettings eventId={id} event={event} onSynced={load} t={t} />
-                            <div>
-                              <a href={`/events/${id}/mail`} className="text-[13px] text-ember hover:underline">
-                                {t("mailTab.openInboxLink")}
-                              </a>
-                            </div>
-                        </>
-                      )}
-                    </div>
-                  ),
-                },
-              ]}
-            />
-          )}
+            );
+          })}
+        </nav>
 
-          {/* Sledované dokumenty: the document types tracked per participant (+ their Google Doc templates). */}
-          {tab === "dokumenty" && roster && (
-            <ListTemplateAdmin kind="document" scope="event" eventId={id} label={t("eventSettings.tabDocuments")} />
-          )}
-
-          {tab === "kuchyne" && moduleAccess.kitchen && <KitchenSettings eventId={id} />}
-          {tab === "vyuctovani" && moduleAccess.bills && <SettlementSettings eventId={id} t={t} />}
-
-          {tab === "planovani" && moduleAccess.planning && (
-            <div className="flex flex-col gap-6">
-              <PlanningEventSettings eventId={id} />
-              <ListTemplateAdmin kind="plan_category" scope="event" eventId={id} categoryGroup="primary" label={t("planLists.primaryCategoriesLabel")} />
-              <ListTemplateAdmin kind="plan_category" scope="event" eventId={id} categoryGroup="secondary" label={t("planLists.secondaryCategoriesLabel")} />
-              <ListTemplateAdmin kind="plan_location" scope="event" eventId={id} label={t("planLists.locationsLabel")} />
-              <ListTemplateAdmin kind="plan_leader" scope="event" eventId={id} label={t("planLists.leadersLabel")} />
-              <ListTemplateAdmin kind="plan_day_template" scope="event" eventId={id} label={t("planLists.dayTemplatesLabel")} />
-              <div className="flex gap-4">
-                <a href={`/events/${id}/planning/activities`} className="text-[13px] text-ember hover:underline">
-                  {t("planActivities.title")}
-                </a>
-                <a href={`/events/${id}/planning`} className="text-[13px] text-ember hover:underline">
-                  {t("nav.planning")}
-                </a>
-              </div>
-            </div>
-          )}
+        <div className="min-w-0 flex-1">
+          <h2 className="mb-3 text-[18px] font-semibold text-ink">{t(`eventSettings.group.${current}`)}</h2>
+          <TemplateMenu
+            key={current}
+            groups={headings.map((h) => ({ id: h, label: HEADINGS[h] ?? h }))}
+            items={groupItems.map((i) => ({ id: i.id, group: i.heading, label: i.label, note: i.note, tone: i.tone, content: i.content }))}
+          />
         </div>
       </div>
     </div>

@@ -85,7 +85,7 @@ export default function SendEmailPage({ params }: { params: Promise<{ id: string
   );
 
   return (
-    <div className="max-w-6xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <h1 className="mb-1 text-[22px] font-semibold text-ink">{t("sendEmail.title")}</h1>
       <p className="mb-5 text-[14px] text-ink-secondary">{t("sendEmail.intro")}</p>
       <div className="flex flex-col gap-6 md:flex-row">

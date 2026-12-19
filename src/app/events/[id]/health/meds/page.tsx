@@ -306,7 +306,7 @@ export default function MedChecklistPage({
   if (!event) return <div className="p-8 text-[14px] text-ink-secondary">{t("common.loading")}</div>;
 
   return (
-    <div className="max-w-6xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <a href={`/events/${eventId}/health`} className="text-[13px] text-ink-secondary hover:text-ink">
         ← {t("participantsPage.title")}
       </a>

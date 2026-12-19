@@ -219,7 +219,7 @@ export default function TicketOrdersPage({ params }: { params: Promise<{ id: str
     s === "all" ? data.orders.length : data.orders.filter((o) => (s === "entered" ? o.usedCount > 0 : o.status === s)).length;
 
   return (
-    <div className="max-w-[1200px] p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[22px] font-semibold text-ink">
           {t("tickets.title")} <span className="text-ink-secondary">· {data.eventName}</span>

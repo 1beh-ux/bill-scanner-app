@@ -113,7 +113,7 @@ export default function TranslationsPage() {
   if (!roleLoaded || currentUserRole !== "admin") return null;
 
   return (
-    <div className="max-w-5xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <h1 className="mb-4 text-[22px] font-semibold text-ink">{t("nav.translations")}</h1>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">

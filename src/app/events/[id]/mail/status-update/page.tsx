@@ -96,7 +96,7 @@ export default function StatusUpdatePage({ params }: { params: Promise<{ id: str
   const shown = view === "template" || !filled ? template : filled;
 
   return (
-    <div className="max-w-7xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <button onClick={() => router.back()} className="text-[13px] text-ink-secondary hover:text-ink">
         ← {t("common.back")}
       </button>

@@ -151,7 +151,7 @@ export default function BillTableImportPage({ params }: { params: Promise<{ id: 
   }
 
   return (
-    <div className="max-w-5xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <a href={`/events/${eventId}/import`} className="text-[13px] text-ink-secondary hover:text-ink">
         ← {t("importPage.title")}
       </a>

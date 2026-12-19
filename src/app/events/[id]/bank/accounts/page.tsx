@@ -89,7 +89,7 @@ export default function BankAccountsPage({ params }: { params: Promise<{ id: str
   if (!data) return <div className="p-8 text-[14px] text-ink-secondary">{t("common.loading")}</div>;
 
   return (
-    <div className="max-w-5xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <BankHeader title={t("bankNav.accounts")}>
         <button type="button" className={btnPrimary} onClick={() => setAdding(!adding)}>{t("bankAccountsPage.add")}</button>
       </BankHeader>

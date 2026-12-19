@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 // Pošta / Šablony e-mailů (2026-11-29): a sub-menu by type and ONE template open at a time, instead of every editor
 // one under another. The editors themselves are unchanged (EmailTemplateAdmin: attachments, CC, text versions).
@@ -27,13 +27,32 @@ export default function TemplateMenu({ items, groups }: { items: MenuItem[]; gro
   if (!current) return null;
   return (
     <div className="flex flex-wrap items-start gap-4">
-      <nav aria-label="Šablony" className="flex w-full min-w-0 flex-col gap-0.5 rounded-lg border border-mist bg-paper p-2 md:w-64 md:shrink-0">
+      {/* Phones (2026-12-19): the sub-menu is a select; from md up the list. */}
+      <select value={current.id} onChange={(e) => pick(e.target.value)} aria-label="Podnabídka" className="w-full rounded-lg border border-mist bg-paper px-3 py-2 text-[14px] text-ink md:hidden">
+        {groups.map((g) => {
+          const mine = items.filter((i) => i.group === g.id);
+          if (!mine.length) return null;
+          const options = mine.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.label}
+            </option>
+          ));
+          return g.label ? (
+            <optgroup key={g.id} label={g.label}>
+              {options}
+            </optgroup>
+          ) : (
+            <Fragment key={g.id}>{options}</Fragment>
+          );
+        })}
+      </select>
+      <nav aria-label="Šablony" className="hidden w-full min-w-0 flex-col gap-0.5 rounded-lg border border-mist bg-paper p-2 md:flex md:w-64 md:shrink-0">
         {groups.map((g) => {
           const mine = items.filter((i) => i.group === g.id);
           if (!mine.length) return null;
           return (
             <div key={g.id} className="flex flex-col gap-0.5">
-              <span className="px-2 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-secondary">{g.label}</span>
+              {g.label && <span className="px-2 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-secondary">{g.label}</span>}
               {mine.map((i) => (
                 <button
                   key={i.id}

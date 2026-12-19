@@ -62,7 +62,7 @@ export default function EventAdultsPage({ params }: { params: Promise<{ id: stri
   const count = data.adults.length;
 
   return (
-    <div className="max-w-6xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <h1 className="mb-1 text-[22px] font-semibold text-ink">{t("adults.navTitle")} <HelpLink slug="dospeli" /></h1>
       <p className="mb-4 max-w-3xl text-[13px] text-ink-secondary">{t("adults.pageHint")}</p>
       <div className="mb-4 flex flex-wrap items-center gap-2">

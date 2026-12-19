@@ -60,7 +60,7 @@ export default function AdminOverviewPage() {
   const attention = (e: EventRow) => e.drive.hasFolders && (e.drive.kind === "service_account" || e.drive.configuredByActive === false);
 
   return (
-    <div className="max-w-6xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <h1 className="mb-1 text-[22px] font-semibold text-ink">{t("adminOverview.title")}</h1>
       <p className="mb-5 text-[13px] text-ink-secondary">{t("adminOverview.intro")}</p>
 

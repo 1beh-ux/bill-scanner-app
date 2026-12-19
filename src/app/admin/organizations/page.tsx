@@ -75,7 +75,7 @@ export default function OrganizationsPage() {
   if (roleLoaded && !isSuperAdmin) return <div className="p-8 text-[14px] text-ink-secondary">{t("orgs.superAdminOnly")}</div>;
 
   return (
-    <div className="max-w-6xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <div className="mb-1 flex items-center justify-between gap-3">
         <h1 className="text-[22px] font-semibold text-ink">{t("orgs.title")}</h1>
         {!form && (

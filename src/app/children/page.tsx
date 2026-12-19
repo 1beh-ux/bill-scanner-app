@@ -305,7 +305,7 @@ export default function ChildrenPage() {
   };
 
   return (
-    <div className="max-w-5xl p-4 md:p-8">
+    <div className="w-full p-4 md:p-8">
       <h1 className="mb-2 text-[22px] font-semibold text-ink">{t("children.title")}</h1>
       <p className="mb-4 max-w-2xl text-[13px] text-ink-secondary">
         {t("children.intro")}{" "}
