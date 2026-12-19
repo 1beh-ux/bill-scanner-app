@@ -166,3 +166,73 @@ The left list gets **group headings** (same style as the sub-menus). A type only
 - Old links (`?tab=…`, `#tpl-…`) keep working (mapped to the new items).
 - The setup checklist on Akce points to the new items.
 - Pages start on the left next to the menu (forms ~720 px, tables full width).
+
+---
+
+# Part 3 (2026-12-19, after the owner's review of staging): two-level menu + full-width layout
+
+## Menu: two levels
+- **Main menu (left, always visible)** = only the 8 groups, styled clearly as the main level: bigger text, an icon,
+  bold when open. Clicking a group opens its page.
+- **Group page** = its own sub-menu (the same look as today's Vstupenky sub-menu) + the content of the picked item.
+  Items that today have their own sub-menu (Vstupenky, Veřejná stránka, Pošta, Platba…) become **headings inside the
+  group's sub-menu** — never three levels.
+- Mobile / narrow: main menu = a select at the top; the sub-menu = a second select under it.
+
+## Full structure
+
+**1 · Základní nastavení**
+- Akce (name, dates, place, test event; Členství card)
+- Moduly
+- Přístup
+
+**2a · Přihlašování** (camp / event, Členství)
+- *Přihlášky*: Typ a propojení s Lidmi · Termín a dotazník
+- *Portál rodičů*: Nabídka v portálu (otevřeno, kdo se může přihlásit, automatické přijetí) · Karta přihlášky
+- *Veřejná stránka*: Stránka · Vzhled · Texty
+
+**2b · Prodej** (vstupenky)
+- *Vstupenky*: Druhy a ceny · Limity a termín · Otázky ve formuláři
+- *Portál rodičů*: Nabídka vstupenek v portálu
+- *Veřejná stránka*: Stránka · Vzhled · Texty
+
+**3 · Účastníci** (camp / event, Členství)
+- Pole akce (summary → Pole)
+- Sledované dokumenty
+- *Zdraví* (module): Zdravotní poznámky · Léky a výdej · Katalog léků · Časy podání · Situace
+
+**4 · Platby**
+- camp / Členství: Cena a účet · Variabilní symbol · QR platba · Potvrzení a kontrola plateb · Zvláštní ceny
+- vstupenky: Účet a kontrola plateb · Nezaplacené objednávky
+
+**5 · Komunikace** (= Pošta's sub-menu, unchanged inside)
+- *Automatizace*: Automatické e-maily · Kopie podle pole · Připomínka pozvaným
+- *E-maily* by group (Portál · Přihlášky · Dokumenty · Zdraví · Pošta) / *Vstupenky* (Po objednání · Připomínka
+  platby · Vstupenky · Zrušení · Vstupenka PDF · Kopie organizátorům)
+- Vlastní šablony
+- Schránka (odesílatel, štítek, synchronizace)
+
+**6 · Provoz** (by module)
+- U vchodu (vstupenky)
+- *Plánování*: Nastavení plánu · Hlavní kategorie · Vedlejší kategorie · Místa · Vedoucí · Šablony dnů
+- Kuchyně
+
+**7 · Peníze a rozpočty**
+- Kategorie a rozpočty
+- Vyúčtování (Pokladník, kam se platí, texty)
+
+**8 · Propojení**
+- Google Drive
+- Exporty do tabulek
+
+## Layout: full width, readable
+- Page wrapper: **full width** of the screen next to the app menu (no max width), padding 16 px on phones, 32 px on
+  desktop.
+- **Lists and tables** (Účastníci, Lidé, Objednávky, Účtenky, Banka, Zdraví…): use the whole width; columns scroll
+  sideways on small screens as today.
+- **Settings and forms**: the form keeps a readable width (inputs ~720 px), but where a page has several independent
+  boxes they sit **side by side** on wide screens (two columns from ~1400 px, e.g. Cena a účet | Variabilní symbol),
+  one column below that.
+- **Compose / detail pages** (e-mail, person, order): main column + side column (preview, history) on wide screens,
+  stacked on phones.
+- Public pages (ticket page, registration form, portal) and the door scanner stay centered.
