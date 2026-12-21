@@ -65,6 +65,7 @@ export default function DriveSettingsTab({
   driveConnect,
   onSaved,
   readOnly = false,
+  part,
 }: {
   eventId: string;
   event: EventDrive & { driveExportFolderId: string | null; manifestCategoryMode?: string | null };
@@ -72,6 +73,8 @@ export default function DriveSettingsTab({
   onSaved: () => void;
   // Not an organization admin: sees what is connected, can test and export, changes nothing (audit 2026-11-05).
   readOnly?: boolean;
+  // 2026-12-21, Propojení sub-menu: the connected account · the folders · the bills export to the manifest.
+  part: "account" | "folders" | "manifest";
 }) {
   const { t } = useTranslations();
   const [info, setInfo] = useState<IdentityResponse | null>(null);
@@ -183,6 +186,7 @@ export default function DriveSettingsTab({
 
   return (
     <>
+      {part === "account" && (<>
       <h2 className="mb-3 text-[16px] font-semibold text-ink">{t("driveSettings.title")}</h2>
 
       {/* --- whose Google account does this event's Drive work? --- */}
@@ -246,8 +250,11 @@ export default function DriveSettingsTab({
         </p>
       )}
       <p className="mb-4 text-[12px] text-ink-secondary">{t("driveSettings.accessRoles")}</p>
+      </>)}
 
       {/* --- folders --- */}
+      {part === "folders" && (<>
+      <h2 className="mb-3 text-[16px] font-semibold text-ink">{t("driveSettings.foldersTitle")}</h2>
       <form onSubmit={save} className="mb-1 flex max-w-xl flex-col gap-3">
         {FIELDS.map((f, i) => (
           <div key={f.label}>
@@ -314,9 +321,12 @@ export default function DriveSettingsTab({
         </div>
       </form>
       {!anyFolder && <p className="mt-2 text-[12px] text-ink-secondary">{t("driveSettings.noFoldersSet")}</p>}
+      </>)}
 
-      {/* --- export --- */}
-      <div className="mt-6 border-t border-mist pt-6">
+      {/* --- export of approved bills to the manifest --- */}
+      {part === "manifest" && (
+      <div>
+        <h2 className="mb-3 text-[16px] font-semibold text-ink">{t("driveSettings.manifestTitle")}</h2>
         <label className="mb-3 block max-w-md text-[13px] text-ink-secondary">
           {t("manifestMode.label")}
           <select value={categoryMode} onChange={(e) => saveCategoryMode(e.target.value)} className="mt-1 w-full rounded-lg border border-mist bg-paper-2 px-3 py-2 text-[14px] text-ink">
@@ -370,6 +380,7 @@ export default function DriveSettingsTab({
           </div>
         )}
       </div>
+      )}
     </>
   );
 }

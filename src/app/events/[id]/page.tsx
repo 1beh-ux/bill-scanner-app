@@ -134,7 +134,11 @@ const OLD_TAB_MAP: Record<string, [Tab, string?]> = {
   platba: ["platby"], posta: ["komunikace"], mail: ["komunikace"],
   vchod: ["provoz", "vchod"], planovani: ["provoz", "plan"], kuchyne: ["provoz", "kuchyne"],
   uctenky: ["penize", "rozpocty"], categories: ["penize", "rozpocty"], vyuctovani: ["penize", "vyuctovani"],
-  pripojeni: ["propojeni", "drive"], drive: ["propojeni", "drive"],
+  pripojeni: ["propojeni", "drive"], drive: ["propojeni", "drive"], slozky: ["propojeni", "slozky"],
+  // Checklist targets (2026-12-21): the exact item. "stranka" / "typ" / "termin" sit in Prodej for ticket events
+  // (the group guard switches Přihlašování -> Prodej, the hash stays).
+  cena: ["platby", "cena"], potvrzeni: ["platby", "potvrzeni"], ucet: ["platby", "ucet"], schranka: ["komunikace", "schranka"],
+  typ: ["prihlasovani", "typ"], termin: ["prihlasovani", "termin"], stranka: ["prihlasovani", "stranka"], druhy: ["prodej", "druhy"],
 };
 const resolveTab = (raw: string | null): [Tab, string?] => (raw && (GROUPS as string[]).includes(raw) ? [raw as Tab] : (raw && OLD_TAB_MAP[raw]) || ["zaklad"]);
 
@@ -388,15 +392,15 @@ export default function EventDetailPage({
     // Bills: where approved bills go (Synchronizovat s Diskem), and where imported files are filed.
     ...(bills
       ? [
-          { labelKey: "eventDetail.checklistDrive", done: !!event.driveExportFolderId, section: "pripojeni", help: "pripojeni" },
-          ...(event.driveIngestFolderId ? [{ labelKey: "eventDetail.checklistProcessedFolder", done: !!event.driveProcessedFolderId, section: "pripojeni", help: "pripojeni" }] : []),
+          { labelKey: "eventDetail.checklistDrive", done: !!event.driveExportFolderId, section: "slozky", help: "pripojeni" },
+          ...(event.driveIngestFolderId ? [{ labelKey: "eventDetail.checklistProcessedFolder", done: !!event.driveProcessedFolderId, section: "slozky", help: "pripojeni" }] : []),
           { labelKey: "eventDetail.checklistCategories", done: categories.length > 0, section: "uctenky", help: "kategorie-a-rozpocty" },
           { labelKey: "eventDetail.checklistBudgets", done: totalBudget > 0, section: "uctenky", help: "kategorie-a-rozpocty" },
         ]
       : []),
     // A mailbox only when something on the event sends e-mail.
-    ...(sendsMail(on) ? [{ labelKey: "eventDetail.checklistMailbox", done: !!event.senderEmail, section: "posta", help: "pripojeni" }] : []),
-    ...(roster ? [{ labelKey: "eventDetail.checklistParticipantsFolder", done: !!event.driveParticipantsFolderId, section: "pripojeni", help: "pripojeni" }] : []),
+    ...(sendsMail(on) ? [{ labelKey: "eventDetail.checklistMailbox", done: !!event.senderEmail, section: "schranka", help: "pripojeni" }] : []),
+    ...(roster ? [{ labelKey: "eventDetail.checklistParticipantsFolder", done: !!event.driveParticipantsFolderId, section: "slozky", help: "pripojeni" }] : []),
     ...(moduleAccess.mail
       ? [{ labelKey: "eventDetail.checklistDocumentTypes", done: (documentTypeCount ?? 0) > 0, section: "dokumenty", help: "nastaveni-ucastnici-posta" }]
       : []),
@@ -404,28 +408,32 @@ export default function EventDetailPage({
     // Veřejná akce: its own list (prices, account, mailbox, public page) -- see the Vstupenky tab.
     ...(isPublicEvent && moduleAccess.tickets
       ? [
-          { labelKey: "eventDetail.checklistTicketTypes", done: !!event.priceRules, section: "vstupenky", help: "vstupenky" },
-          { labelKey: "eventDetail.checklistRegistrationAccount", done: !!event.registrationBankAccountNumber, section: "vstupenky", help: "vstupenky" },
-          // The ticket page's address (Veřejná stránka) -- without it nobody can buy (2026-12-18).
-          { labelKey: "eventDetail.checklistPublicSlug", done: !!event.publicSlug, section: "verejna", help: "vstupenky" },
+          { labelKey: "eventDetail.checklistTicketTypes", done: !!event.priceRules, section: "druhy", help: "vstupenky" },
+          { labelKey: "eventDetail.checklistRegistrationAccount", done: !!event.registrationBankAccountNumber, section: "ucet", help: "vstupenky" },
+          // The ticket page: switched on and with an address -- without it nobody can buy (2026-12-18 / 12-21).
+          { labelKey: "eventDetail.checklistTicketPage", done: event.publicRegistration && !!event.publicSlug, section: "stranka", help: "vstupenky" },
+          // The place is on the ticket and the page (Akce since 2026-12-19).
+          { labelKey: "eventDetail.checklistLocation", done: !!event.location, section: "akce", help: "vstupenky" },
         ]
       : []),
     ...(registration
       ? [
-          { labelKey: "eventDetail.checklistPrice", done: event.memberPriceCzk !== null || event.nonMemberPriceCzk !== null, section: "platba", help: "prijeti-registrace" },
-          { labelKey: "eventDetail.checklistRegistrationAccount", done: !!event.registrationBankAccountNumber, section: "platba", help: "prijeti-registrace" },
+          { labelKey: "eventDetail.checklistPrice", done: event.memberPriceCzk !== null || event.nonMemberPriceCzk !== null, section: "cena", help: "prijeti-registrace" },
+          { labelKey: "eventDetail.checklistRegistrationAccount", done: !!event.registrationBankAccountNumber, section: "cena", help: "prijeti-registrace" },
           { labelKey: "eventDetail.checklistLocation", done: !!event.location, section: "akce", help: "prijeti-registrace" },
         ]
       : []),
-    ...(registration && event.publicRegistration ? [{ labelKey: "eventDetail.checklistPublicSlug", done: !!event.publicSlug, section: "verejna", help: "prijeti-registrace" }] : []),
+    ...(registration && event.publicRegistration ? [{ labelKey: "eventDetail.checklistPublicSlug", done: !!event.publicSlug, section: "stranka", help: "prijeti-registrace" }] : []),
     ...(registration && event.bankCheckEnabled
       ? [
-          { labelKey: "eventDetail.checklistBankAccount", done: !!event.bankAccountId, section: "platba", help: "prijeti-registrace" },
-          { labelKey: "eventDetail.checklistPaymentDoc", done: !!event.paymentDocTypeId, section: "platba", help: "prijeti-registrace" },
+          { labelKey: "eventDetail.checklistBankAccount", done: !!event.bankAccountId, section: "potvrzeni", help: "prijeti-registrace" },
+          { labelKey: "eventDetail.checklistPaymentDoc", done: !!event.paymentDocTypeId, section: "potvrzeni", help: "prijeti-registrace" },
         ]
       : []),
     // Camp-only (R4-7, audit2): a ticket sale has no parents' reply deadline.
-    ...(registration || portal ? [{ labelKey: "eventDetail.checklistDeadline", done: !!event.registrationDeadline, section: "prihlasky", help: "prijeti-registrace" }] : []),
+    ...(registration || portal ? [{ labelKey: "eventDetail.checklistDeadline", done: !!event.registrationDeadline, section: "termin", help: "prijeti-registrace" }] : []),
+    // Portal on, but the event isn't connected to registration: parents don't see it in the portal (2026-12-21).
+    ...(portal && event.kind !== "membership" ? [{ labelKey: "eventDetail.checklistConnected", done: event.registrationConnected, section: "typ", help: "prijeti-registrace" }] : []),
   ];
   const checklistDone = checklist.filter((c) => c.done).length;
 
@@ -491,6 +499,34 @@ export default function EventDetailPage({
       </div>
     )),
     ...(isAdmin ? [item("zaklad", "", "moduly", t("eventSettings.tabModules"), <ModulesTab eventId={id} t={t} />), item("zaklad", "", "pristup", t("eventSettings.tabAccess"), <AccessTab eventId={id} kind={event.kind} t={t} />)] : []),
+    // Closing / reopening the event: organization admins (audit 2026-11-05 P1); own item since 2026-12-21.
+    ...(isAdmin
+      ? [item("zaklad", "", "uzavrit", t(event.status === "active" ? "eventSettings.closeMenu" : "eventSettings.reopenMenu"), (
+          <div className="flex max-w-xl flex-col gap-3">
+            <p className="text-[13px] text-ink-secondary">{t(event.status === "active" ? "eventSettings.closeHint" : "eventSettings.reopenHint")}</p>
+            <div>
+        {event.status === "active" ? (
+          <button
+            onClick={handleClose}
+            disabled={lifecycleBusy}
+            className="rounded-lg border border-red-300 bg-paper-2 px-3 py-1.5 text-[13px] text-red-600 hover:bg-red-50 disabled:opacity-50"
+          >
+            {t("eventDetail.closeButton")}
+          </button>
+        ) : (
+          <button
+            onClick={handleReopen}
+            disabled={lifecycleBusy}
+            className="rounded-lg border border-pine/40 bg-paper-2 px-3 py-1.5 text-[13px] text-pine hover:bg-pine-bg disabled:opacity-50"
+          >
+            {t("eventDetail.reopenButton")}
+          </button>
+        )}
+        {lifecycleError && <p className="mt-1.5 text-[13px] text-red-600">{t(`eventDetail.error.${lifecycleError}`)}</p>}
+      </div>
+          </div>
+        ))]
+      : []),
 
     // 2 · Přihlašování (camp, členství)
     ...(isAdmin && !isPublicEvent && portal ? [item("prihlasovani", "prihlasky", "typ", t("eventSettings.signupSetup"), <RegistrationSettings key={event.id} eventId={id} event={event} onSaved={load} t={t} part="setup" />)] : []),
@@ -797,7 +833,9 @@ export default function EventDetailPage({
     ...(moduleAccess.bills ? [item("penize", "", "vyuctovani", t("settlementLinks.settingsTab"), <SettlementSettings eventId={id} t={t} />)] : []),
 
     // 8 · Propojení
-    item("propojeni", "", "drive", t("driveSettings.title"), <DriveSettingsTab eventId={id} event={event} driveConnect={driveConnect} onSaved={load} readOnly={!isAdmin} />),
+    item("propojeni", "", "drive", t("driveSettings.title"), <DriveSettingsTab eventId={id} event={event} driveConnect={driveConnect} onSaved={load} readOnly={!isAdmin} part="account" />),
+    item("propojeni", "", "slozky", t("driveSettings.foldersTitle"), <DriveSettingsTab eventId={id} event={event} driveConnect={driveConnect} onSaved={load} readOnly={!isAdmin} part="folders" />),
+    ...(bills ? [item("propojeni", "", "manifest", t("driveSettings.manifestTitle"), <DriveSettingsTab eventId={id} event={event} driveConnect={driveConnect} onSaved={load} readOnly={!isAdmin} part="manifest" />)] : []),
     // Google Sheets kept up to date from the app (2026-11-27, src/lib/sheet-export.ts).
     ...(isAdmin ? [item("propojeni", "", "exporty", t("sheetExports.title"), <SheetExportsSettings eventId={id} t={t} />)] : []),
   ];
@@ -845,29 +883,7 @@ export default function EventDetailPage({
         )}
       </p>
 
-      {/* Closing / reopening the event: organization admins (audit 2026-11-05 P1). */}
-      {isAdmin && (
-      <div className="mb-4">
-        {event.status === "active" ? (
-          <button
-            onClick={handleClose}
-            disabled={lifecycleBusy}
-            className="rounded-lg border border-red-300 bg-paper-2 px-3 py-1.5 text-[13px] text-red-600 hover:bg-red-50 disabled:opacity-50"
-          >
-            {t("eventDetail.closeButton")}
-          </button>
-        ) : (
-          <button
-            onClick={handleReopen}
-            disabled={lifecycleBusy}
-            className="rounded-lg border border-pine/40 bg-paper-2 px-3 py-1.5 text-[13px] text-pine hover:bg-pine-bg disabled:opacity-50"
-          >
-            {t("eventDetail.reopenButton")}
-          </button>
-        )}
-        {lifecycleError && <p className="mt-1.5 text-[13px] text-red-600">{t(`eventDetail.error.${lifecycleError}`)}</p>}
-      </div>
-      )}
+
 
       <div className="mb-6 rounded-lg border border-mist bg-paper-2 p-3">
         <p className="mb-2 text-[13px] font-medium text-ink">
