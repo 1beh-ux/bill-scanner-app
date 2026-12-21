@@ -170,6 +170,21 @@ export default function EventDetailPage({
     if (item) window.dispatchEvent(new HashChangeEvent("hashchange"));
   };
   const [moduleAccess, setModuleAccess] = useState<Record<string, boolean>>({});
+  // Readiness checklist (2026-12-21): Drive under a real person's account, and where personal bills are paid.
+  const [driveKind, setDriveKind] = useState<string | null>(null);
+  const [settlementReady, setSettlementReady] = useState<{ treasurer: boolean; receiver: boolean } | null>(null);
+  useEffect(() => {
+    if (!Object.keys(moduleAccess).length) return;
+    fetch(`/api/events/${id}/drive-identity`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setDriveKind(d?.identity?.kind ?? null))
+      .catch(() => {});
+    if (!moduleAccess.bills) return;
+    fetch(`/api/events/${id}/settlement-settings`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setSettlementReady({ treasurer: !!d.treasurer, receiver: !!d.receiver?.hasAccount }))
+      .catch(() => {});
+  }, [id, moduleAccess]);
   // Pošta's sub-menu: own copies, automation rules, sends (2026-11-29).
   const [emailUsage, setEmailUsage] = useState<{ own: string[]; rules: { purposeKey: string; condition: string }[]; sent: Record<string, { count: number; last: string }> } | null>(null);
   useEffect(() => {
@@ -396,6 +411,15 @@ export default function EventDetailPage({
           ...(event.driveIngestFolderId ? [{ labelKey: "eventDetail.checklistProcessedFolder", done: !!event.driveProcessedFolderId, section: "slozky", help: "pripojeni" }] : []),
           { labelKey: "eventDetail.checklistCategories", done: categories.length > 0, section: "uctenky", help: "kategorie-a-rozpocty" },
           { labelKey: "eventDetail.checklistBudgets", done: totalBudget > 0, section: "uctenky", help: "kategorie-a-rozpocty" },
+        ]
+      : []),
+    // Drive under a person's Google account, not the app's fallback account (2026-12-21); unknown = not listed.
+    ...(driveKind ? [{ labelKey: "eventDetail.checklistDriveAccount", done: driveKind === "user", section: "drive", help: "pripojeni" }] : []),
+    // Vyúčtování: a Pokladník, and an account people pay to (2026-12-21).
+    ...(bills && settlementReady
+      ? [
+          { labelKey: "eventDetail.checklistTreasurer", done: settlementReady.treasurer, section: "vyuctovani", help: "osobni-uctenky" },
+          { labelKey: "eventDetail.checklistSettlementAccount", done: settlementReady.receiver, section: "vyuctovani", help: "osobni-uctenky" },
         ]
       : []),
     // A mailbox only when something on the event sends e-mail.
