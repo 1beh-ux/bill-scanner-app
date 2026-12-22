@@ -8,7 +8,7 @@ import QRCode from "qrcode";
 import { prisma } from "@/lib/prisma";
 import type { Event, TicketOrder, Ticket } from "@/generated/prisma";
 import { readPriceRules } from "@/lib/price-rules";
-import { itemsLine, orderVs, readTicketSettings, ticketTypes, validateOrder, type OrderItem, type ScanResult } from "@/lib/tickets";
+import { itemsLine, orderVs, readTicketSettings, seatOrder, tablesLine, ticketTypes, validateOrder, type OrderItem, type ScanResult, type TableSetup } from "@/lib/tickets";
 import { resolveEmailTemplate, senderIdentity, substituteVariables } from "@/lib/email-template";
 import { TICKET_CANCEL_PURPOSE_KEY, TICKET_DOCUMENT_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_REMINDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
 import { eventSender } from "@/lib/auto-accept";
@@ -39,6 +39,76 @@ export async function soldCounts(eventId: string, db: Pick<typeof prisma, "ticke
   return Object.fromEntries(rows.map((r) => [r.priceKey, r._count]));
 }
 
+/** Free places per table (1..count) -- tickets of orders not cancelled hold theirs, unpaid ones too. */
+export async function tableFree(eventId: string, tbl: TableSetup, db: Pick<typeof prisma, "ticket"> = prisma): Promise<Map<number, number>> {
+  const rows = await db.ticket.groupBy({ by: ["tableNo"], where: { eventId, tableNo: { not: null }, order: { status: { not: "cancelled" } } }, _count: true });
+  const taken = new Map(rows.map((r) => [r.tableNo!, r._count]));
+  return new Map(Array.from({ length: tbl.count }, (_, i) => [i + 1, Math.max(0, tbl.size - (taken.get(i + 1) ?? 0))]));
+}
+
+/**
+ * Seats every order that has places at tables without a table yet (oldest order first), e.g. after tables were set up
+ * or added. Orders already seated stay where they are. Returns how many orders got a table.
+ */
+export async function seatUnseated(eventId: string): Promise<number> {
+  return prisma.$transaction(async (tx) => {
+    const event = await tx.event.findUniqueOrThrow({ where: { id: eventId }, select: { ticketSettings: true, startDate: true } });
+    const tbl = readTicketSettings(event.ticketSettings, event.startDate).tables;
+    if (!tbl) return 0;
+    await tx.$queryRaw`SELECT id FROM events WHERE id = ${eventId} FOR UPDATE`;
+    const waiting = await tx.ticket.findMany({ where: { eventId, tableNo: null, priceKey: { in: tbl.types }, order: { status: { not: "cancelled" } } }, select: { id: true, orderId: true, order: { select: { number: true } } }, orderBy: [{ order: { number: "asc" } }, { seq: "asc" }] });
+    const free = await tableFree(eventId, tbl, tx);
+    let seated = 0;
+    for (const orderId of [...new Set(waiting.map((w) => w.orderId))]) {
+      const ids = waiting.filter((w) => w.orderId === orderId).map((w) => w.id);
+      const seats = seatOrder(free, ids.length, tbl.size);
+      if (!seats) continue;
+      for (const [i, id] of ids.entries()) await tx.ticket.update({ where: { id }, data: { tableNo: seats[i] } });
+      for (const no of seats) free.set(no, free.get(no)! - 1);
+      seated++;
+    }
+    return seated;
+  });
+}
+
+/** Moves an order's places to one table (all of them; only when they fit there). */
+export async function moveOrderToTable(eventId: string, orderId: string, table: number): Promise<"ok" | "no_room" | "bad"> {
+  return prisma.$transaction(async (tx) => {
+    const event = await tx.event.findUniqueOrThrow({ where: { id: eventId }, select: { ticketSettings: true, startDate: true } });
+    const tbl = readTicketSettings(event.ticketSettings, event.startDate).tables;
+    if (!tbl || table < 1 || table > tbl.count) return "bad";
+    await tx.$queryRaw`SELECT id FROM events WHERE id = ${eventId} FOR UPDATE`;
+    const mine = await tx.ticket.findMany({ where: { eventId, orderId, priceKey: { in: tbl.types }, order: { status: { not: "cancelled" } } }, select: { id: true, tableNo: true } });
+    if (!mine.length) return "bad";
+    const free = (await tableFree(eventId, tbl, tx)).get(table)! + mine.filter((m) => m.tableNo === table).length;
+    if (mine.length > free) return "no_room";
+    await tx.ticket.updateMany({ where: { id: { in: mine.map((m) => m.id) } }, data: { tableNo: table } });
+    return "ok";
+  });
+}
+
+/**
+ * After the tables changed (fewer tables, smaller ones, a type no longer at tables): places that no longer fit lose
+ * their table -- on a table that's now too small, the newest orders leave first. They show as unseated.
+ */
+export async function fitTables(eventId: string, tbl: TableSetup | null): Promise<void> {
+  if (!tbl) {
+    await prisma.ticket.updateMany({ where: { eventId, tableNo: { not: null } }, data: { tableNo: null } });
+    return;
+  }
+  await prisma.ticket.updateMany({ where: { eventId, OR: [{ tableNo: { gt: tbl.count } }, { tableNo: { not: null }, priceKey: { notIn: tbl.types } }] }, data: { tableNo: null } });
+  const rows = await prisma.ticket.findMany({ where: { eventId, tableNo: { not: null }, order: { status: { not: "cancelled" } } }, select: { tableNo: true, orderId: true, order: { select: { number: true } } } });
+  for (let no = 1; no <= tbl.count; no++) {
+    const here = rows.filter((r) => r.tableNo === no);
+    let over = here.length - tbl.size;
+    for (const orderId of [...new Set(here.sort((a, b) => b.order.number - a.order.number).map((r) => r.orderId))]) {
+      if (over <= 0) break;
+      await prisma.ticket.updateMany({ where: { orderId, tableNo: no }, data: { tableNo: null } });
+      over -= here.filter((r) => r.orderId === orderId).length;
+    }
+  }
+}
+
 export function eventSaleSetup(event: Pick<Event, "priceRules" | "ticketSettings" | "startDate">) {
   return { types: ticketTypes(readPriceRules(event.priceRules)), settings: readTicketSettings(event.ticketSettings, event.startDate) };
 }
@@ -67,6 +137,11 @@ export async function createTicketOrder(event: Event, body: unknown, source: "pu
     const number = (last._max.number ?? 0) + 1;
     const { items, ...buyer } = checked.data;
     let seq = 0;
+    // Places at tables get their table right away (unpaid orders hold them; cancelling frees them).
+    const tbl = settings.tables;
+    const seatedCount = tbl ? items.filter((i) => tbl.types.includes(i.key)).reduce((a, i) => a + i.count, 0) : 0;
+    const seats = tbl && seatedCount ? (seatOrder(await tableFree(event.id, tbl, tx), seatedCount, tbl.size) ?? []) : [];
+    let seat = 0;
     const order = await tx.ticketOrder.create({
       data: {
         eventId: event.id,
@@ -81,7 +156,7 @@ export async function createTicketOrder(event: Event, body: unknown, source: "pu
         totalCzk: buyer.totalCzk,
         source,
         publicToken: crypto.randomBytes(24).toString("base64url"),
-        tickets: { create: items.flatMap((i) => Array.from({ length: i.count }, () => ({ eventId: event.id, code: newTicketCode(), seq: ++seq, priceKey: i.key, priceLabel: i.label }))) },
+        tickets: { create: items.flatMap((i) => Array.from({ length: i.count }, () => ({ eventId: event.id, code: newTicketCode(), seq: ++seq, priceKey: i.key, priceLabel: i.label, tableNo: tbl?.types.includes(i.key) ? (seats[seat++] ?? null) : null }))) },
       },
       include: { tickets: { orderBy: { seq: "asc" } } },
     });
@@ -128,6 +203,8 @@ async function orderContext(orderId: string) {
     order_items: itemsLine(order.items as OrderItem[]),
     order_total: `${order.totalCzk} Kč`,
     ticket_count: String(order.tickets.length),
+    // "7" or "7, 8" (2026-12-22); in the tickets PDF each ticket's own table.
+    table: tablesLine(order.tickets.map((t) => t.tableNo)),
     sender_email: sender?.email ?? "",
     signature,
     organization_name: order.event.organization.name,
@@ -152,7 +229,7 @@ export async function ticketsPdfOf(orderId: string): Promise<Buffer> {
   const { docTemplate } = readTicketSettings(order.event.ticketSettings, order.event.startDate);
   return renderTicketsPdf(
     template,
-    order.tickets.map((t) => ({ code: t.code, vars: { ...vars, ticket_no: String(t.seq), ticket_code: formatTicketCode(t.code), price_type: t.priceLabel } })),
+    order.tickets.map((t) => ({ code: t.code, vars: { ...vars, ticket_no: String(t.seq), ticket_code: formatTicketCode(t.code), price_type: t.priceLabel, table: t.tableNo ? String(t.tableNo) : "" } })),
     docTemplate ? { eventId: order.eventId, docId: docTemplate } : undefined
   );
 }
@@ -226,6 +303,8 @@ export async function markTicketOrderPaid(orderId: string, o: { via: "bank" | "m
 export async function cancelTicketOrder(orderId: string, userId: string | null): Promise<boolean> {
   const { count } = await prisma.ticketOrder.updateMany({ where: { id: orderId, status: { not: "cancelled" } }, data: { status: "cancelled", cancelledAt: new Date(), cancelledById: userId } });
   if (count) {
+    // Its places at tables are free again.
+    await prisma.ticket.updateMany({ where: { orderId, tableNo: { not: null } }, data: { tableNo: null } });
     await sendOrderMail(orderId, TICKET_CANCEL_PURPOSE_KEY);
     const { eventId } = await prisma.ticketOrder.findUniqueOrThrow({ where: { id: orderId }, select: { eventId: true } });
     await orderExports(eventId, "order_cancelled");
@@ -244,7 +323,7 @@ export async function scanTicket(eventId: string, code: string, by: string): Pro
     const used = await prisma.ticket.findUniqueOrThrow({ where: { id: ticket.id }, select: { usedAt: true } });
     return { status: "used", usedAt: used.usedAt!.toISOString(), buyerName: ticket.order.buyerName, priceLabel: ticket.priceLabel };
   }
-  return { status: "valid", buyerName: ticket.order.buyerName, priceLabel: ticket.priceLabel, seq: ticket.seq, count: ticket.order._count.tickets, orderNumber: ticket.order.number };
+  return { status: "valid", buyerName: ticket.order.buyerName, priceLabel: ticket.priceLabel, seq: ticket.seq, count: ticket.order._count.tickets, orderNumber: ticket.order.number, table: ticket.tableNo };
 }
 
 /** At the door: paid tickets, already in. */

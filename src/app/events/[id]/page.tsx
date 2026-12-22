@@ -599,6 +599,7 @@ export default function EventDetailPage({
     ...(ticketsOn
       ? [
           item("prodej", "vstupenky", "druhy", t("ticketSettings.typesMenu"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="types" />),
+          item("prodej", "vstupenky", "stoly", t("ticketTables.menu"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="tables" />),
           item("prodej", "vstupenky", "limity", t("ticketSettings.limitsTitle"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="limits" />),
           item("prodej", "vstupenky", "otazky", t("ticketSettings.questionsTitle"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="questions" />),
           item("prodej", "portal", "nabidka", t("eventSettings.portalTicketsOffer"), <TicketSettings eventId={id} isAdmin={isAdmin} t={t} part="portal" />),

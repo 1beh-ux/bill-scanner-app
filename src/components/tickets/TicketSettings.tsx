@@ -40,7 +40,7 @@ const num = (s: string) => (s.trim() === "" ? null : Number(s));
 
 // part (2026-12-19, the two-level settings menu): types / limits / questions (Prodej → Vstupenky), account / unpaid
 // (Platby), portal, door (Provoz → U vchodu), copy + ticket (Komunikace), texts (Veřejná stránka).
-export default function TicketSettings({ eventId, isAdmin, t, part = "types" }: { eventId: string; isAdmin: boolean; t: T; part?: "types" | "limits" | "questions" | "account" | "unpaid" | "portal" | "door" | "copy" | "texts" | "ticket" }) {
+export default function TicketSettings({ eventId, isAdmin, t, part = "types" }: { eventId: string; isAdmin: boolean; t: T; part?: "types" | "tables" | "limits" | "questions" | "account" | "unpaid" | "portal" | "door" | "copy" | "texts" | "ticket" }) {
   const [view, setView] = useState<View | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [form, setForm] = useState({ maxPerOrder: "10", totalCapacity: "", vsPrefix: "", registrationDeadline: "", location: "", portalInfo: "", accountNumber: "", bankCode: "", bankCheckEnabled: false, bankAccountId: "", portalOpen: false, bankCheckIntervalMin: 30, remindAfterDays: "", cancelAfterDays: "" });
@@ -62,6 +62,8 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "types" }: 
       .catch(() => setQuestions([]));
   }, [eventId, part]);
   const [organizerCopy, setOrganizerCopy] = useState<Record<string, "copy" | "notice">>({});
+  // Stoly (2026-12-22): on/off, count, places per table, which types are places at a table.
+  const [tables, setTables] = useState({ on: false, count: "20", size: "6", types: [] as string[] });
 
   function apply(v: View) {
     setView(v);
@@ -69,6 +71,8 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "types" }: 
     setShowLeft(v.settings.showLeft);
     setOrganizerEmails(v.settings.organizerEmails.join(", "));
     setOrganizerCopy(v.settings.organizerCopy);
+    const tb = v.settings.tables;
+    setTables(tb ? { on: true, count: String(tb.count), size: String(tb.size), types: tb.types } : { on: false, count: "20", size: "6", types: [] });
     setDocLink(v.settings.docTemplate ? `https://drive.google.com/open?id=${v.settings.docTemplate}` : "");
     setRows(v.types.length ? v.types.map((x) => ({ key: x.key, label: x.label, priceCzk: String(x.priceCzk), capacity: x.capacity ? String(x.capacity) : "" })) : [{ key: "", label: t("ticketSettings.defaultType"), priceCzk: "", capacity: "" }]);
     setForm({
@@ -387,6 +391,51 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "types" }: 
   );
 
   // Copies for the organizers (2026-12-18): who, and per ticket e-mail what they get.
+  const tablesPart = (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        patch({ tables: tables.on ? { count: Number(tables.count), size: Number(tables.size), types: tables.types } : null });
+      }}
+      className="flex max-w-3xl flex-col gap-3"
+    >
+      <h3 className={h3}>{t("ticketTables.settingsTitle")}</h3>
+      <p className="-mt-1 text-[12px] text-ink-secondary">{t("ticketTables.settingsHint")}</p>
+      <label className="flex items-center gap-2 text-[14px] text-ink">
+        <input type="checkbox" checked={tables.on} onChange={(e) => setTables({ ...tables, on: e.target.checked })} disabled={!isAdmin} className="h-4 w-4 accent-ember" />
+        {t("ticketTables.on")}
+      </label>
+      {tables.on && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className={label}>
+              {t("ticketTables.count")}
+              <input type="number" min={1} max={500} value={tables.count} onChange={(e) => setTables({ ...tables, count: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
+            </label>
+            <label className={label}>
+              {t("ticketTables.size")}
+              <input type="number" min={1} max={50} value={tables.size} onChange={(e) => setTables({ ...tables, size: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
+            </label>
+          </div>
+          <fieldset className="flex flex-col gap-1">
+            <legend className={label + " mb-1"}>{t("ticketTables.types")}</legend>
+            {(view?.types ?? []).map((ty) => (
+              <label key={ty.key} className="flex items-center gap-2 text-[14px] text-ink">
+                <input type="checkbox" checked={tables.types.includes(ty.key)} onChange={(e) => setTables({ ...tables, types: e.target.checked ? [...tables.types, ty.key] : tables.types.filter((k) => k !== ty.key) })} disabled={!isAdmin} className="h-4 w-4 accent-ember" />
+                {ty.label} <span className="text-ink-secondary">({ty.priceCzk} Kč)</span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="text-[12px] text-ink-secondary">{t("ticketTables.capacityHint", { n: String((Number(tables.count) || 0) * (Number(tables.size) || 0)) })}</p>
+        </>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        {isAdmin && <button type="submit" disabled={saving || (tables.on && !tables.types.length)} className={btnPrimary}>{t("common.save")}</button>}
+        <a href={`/events/${eventId}/tickets/tables`} className="text-[13px] text-ember hover:underline">{t("ticketTables.open")} →</a>
+        {message && <span className={"text-[13px] " + (message.ok ? "text-pine" : "text-red-600")}>{message.text}</span>}
+      </div>
+    </form>
+  );
   const copyPart = (
     <section className="flex max-w-3xl flex-col gap-3">
       <h3 className={h3}>{t("ticketSettings.copyTitle")}</h3>
@@ -476,6 +525,7 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "types" }: 
   if (part === "portal") return panel(portalPart);
   if (part === "door") return scanPart;
   if (part === "copy") return copyPart;
+  if (part === "tables") return tablesPart;
   if (part === "questions") return questionsPart;
   const body = part === "limits" ? limitsPart : part === "account" ? payPart : part === "unpaid" ? unpaidPart : typesPart;
   return (

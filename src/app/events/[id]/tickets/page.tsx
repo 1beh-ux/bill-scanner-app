@@ -35,6 +35,8 @@ type Order = {
   note: string | null;
   fieldValues?: Record<string, string>;
   ticketCount: number;
+  // "7" or "7, 8" -- places at tables (2026-12-22); "" = none.
+  table?: string;
   usedCount: number;
   scans: { seq: number; priceLabel: string; usedAt: string }[];
 };
@@ -49,6 +51,7 @@ type Data = {
   orders: Order[];
   fields?: { key: string; label: string }[];
   listColumns?: string[] | null;
+  hasTables?: boolean;
   review: { id: string; bookedAt: string; amount: number; variableSymbol: string | null; counterName: string | null; message: string | null; reason: string | null; ticketOrderId: string | null }[];
 };
 
@@ -142,6 +145,7 @@ export default function TicketOrdersPage({ params }: { params: Promise<{ id: str
     { key: "items", label: t("tickets.colItems"), text: (o) => itemsLine(o.items), cell: (o) => <span className="text-[13px]">{itemsLine(o.items)}</span> },
     { key: "count", label: t("tickets.colCount"), text: (o) => String(o.ticketCount), sort: (o) => o.ticketCount, cell: (o) => o.ticketCount },
     ...(data?.types ?? []).map((ty): Col => ({ key: `t:${ty.key}`, label: ty.label, text: (o) => String(o.perType?.[ty.key] ?? 0), sort: (o) => o.perType?.[ty.key] ?? 0, cell: (o) => o.perType?.[ty.key] ?? 0 })),
+    ...(data?.hasTables ? [{ key: "table", label: t("tickets.colTable"), text: (o: Order) => o.table ?? "", sort: (o: Order) => Number((o.table ?? "").split(",")[0]) || 9999, cell: (o: Order) => o.table ?? "" }] : []),
     { key: "total", label: t("tickets.colTotal"), text: (o) => `${o.totalCzk} Kč`, sort: (o) => o.totalCzk, cell: (o) => (
       <span className="whitespace-nowrap">
         {o.totalCzk} Kč<div className="text-[12px] text-ink-secondary">VS {o.variableSymbol}</div>
@@ -177,7 +181,7 @@ export default function TicketOrdersPage({ params }: { params: Promise<{ id: str
     // The event's own ticket-form fields (Pole).
     ...(data?.fields ?? []).map((f): Col => ({ key: `f:${f.key}`, label: f.label, text: (o) => dash(o.fieldValues?.[f.key]), cell: (o) => dash(o.fieldValues?.[f.key]) })),
   ];
-  const defaultKeys = ["number", "buyer", "items", "total", "status", "door", ...(data?.fields ?? []).map((f) => `f:${f.key}`)];
+  const defaultKeys = ["number", "buyer", "items", ...(data?.hasTables ? ["table"] : []), "total", "status", "door", ...(data?.fields ?? []).map((f) => `f:${f.key}`)];
   const shownCols = (data?.listColumns?.length ? data.listColumns : defaultKeys).map((k) => cols.find((c) => c.key === k)).filter((c): c is Col => !!c);
   const filterCols: FilterCol<Order>[] = cols.map((c) => ({ key: c.key, text: c.text, sort: c.sort }));
   const table = useTableFilter(searched, filterCols, `ticketOrdersFilter:${id}`, t);
@@ -225,6 +229,11 @@ export default function TicketOrdersPage({ params }: { params: Promise<{ id: str
           {t("tickets.title")} <span className="text-ink-secondary">· {data.eventName}</span>
         </h1>
         <div className="flex flex-wrap gap-2">
+          {data.hasTables && (
+            <Link href={`/events/${id}/tickets/tables`} className={btn + " text-[13px]"}>
+              {t("tickets.navTables")}
+            </Link>
+          )}
           <Link href={`/events/${id}/tickets/scan`} className={btn + " text-[13px]"}>
             {t("tickets.navScan")}
           </Link>

@@ -2393,6 +2393,8 @@ model Ticket {
   seq        Int
   priceKey   String    @map("price_key")
   priceLabel String    @map("price_label")
+  // Table number 1..n (2026-12-22, Event.ticketSettings.tables): places at a table only; null = no table (yet).
+  tableNo    Int?      @map("table_no")
   usedAt     DateTime? @map("used_at")
   // User id, or "link" (the secret scan link).
   usedBy     String?   @map("used_by")

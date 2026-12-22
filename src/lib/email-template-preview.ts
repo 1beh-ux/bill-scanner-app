@@ -20,7 +20,7 @@ import {
 } from "@/lib/email-template-purpose-keys";
 
 // Veřejná akce: every ticket e-mail / the ticket page (src/lib/tickets-server.ts ticketVars).
-const ORDER_VARS = ["event_name", "event_date", "event_place", "buyer_name", "order_number", "order_items", "order_total", "ticket_count", "sender_email", "signature", "organization_name"] as const;
+const ORDER_VARS = ["event_name", "event_date", "event_place", "buyer_name", "order_number", "order_items", "order_total", "ticket_count", "table", "sender_email", "signature", "organization_name"] as const;
 const ORDER_DUMMY = {
   event_name: "Ples 2027",
   event_date: "13. 2. 2027",
@@ -30,6 +30,8 @@ const ORDER_DUMMY = {
   order_items: "2× Vstupné (300 Kč), 1× Student (150 Kč)",
   order_total: "750 Kč",
   ticket_count: "3",
+  // Table(s) of the order (2026-12-22); in the ticket PDF the ticket's own table.
+  table: "7",
   sender_email: "ples@example.com",
   signature: "S pozdravem\nPořadatelé plesu",
   organization_name: "Turistický oddíl Sluníčko",

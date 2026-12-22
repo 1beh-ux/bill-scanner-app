@@ -1,6 +1,6 @@
 // Self-check for the ticket helpers: `npx tsx src/lib/tickets.check.ts`
 import assert from "node:assert/strict";
-import { orderCap, normalizeTicketCode, orderVs, readTicketSettings, remaining, ticketTypes, scanTime, validateOrder, withTicketTexts } from "@/lib/tickets";
+import { orderCap, normalizeTicketCode, orderVs, readTicketSettings, remaining, ticketTypes, scanTime, validateOrder, withTicketTexts, seatOrder, tablesLine } from "@/lib/tickets";
 import { readPriceRules } from "@/lib/price-rules";
 
 const start = new Date("2027-02-13");
@@ -58,4 +58,21 @@ assert.equal(extra.cancelAfterDays, null);
 assert.deepEqual(extra.organizerEmails, ["a@b.cz"]);
 assert.deepEqual(extra.organizerCopy, { ticket_order: "notice" });
 assert.deepEqual(extra.listColumns, ["number"]);
+// Tables (2026-12-22).
+const tables = (free: number[]) => new Map(free.map((f, i) => [i + 1, f]));
+assert.deepEqual(seatOrder(tables([6, 6, 6]), 6, 6), [1, 1, 1, 1, 1, 1]); // a group of 6 = a whole table
+assert.deepEqual(seatOrder(tables([2, 6, 6]), 2, 6), [1, 1]); // fills a partly taken table first
+assert.deepEqual(seatOrder(tables([3, 2, 6]), 2, 6), [2, 2]); // the fullest table it fits
+assert.deepEqual(seatOrder(tables([6, 6, 6]), 8, 6), [1, 1, 1, 1, 1, 1, 2, 2]); // 8 = a whole table + 2
+assert.deepEqual(seatOrder(tables([1, 6]), 4, 6), [2, 2, 2, 2]); // never split when it fits one table
+assert.deepEqual(seatOrder(tables([3, 3]), 4, 6), [1, 1, 1, 2]); // split only when nothing else fits
+assert.equal(seatOrder(tables([1, 1]), 3, 6), null); // not enough places
+assert.equal(tablesLine([8, null, 7, 8]), "7, 8");
+const seated = readTicketSettings({ tables: { count: 2, size: 6, types: ["a", "b"] } }, new Date("2027-02-01"));
+assert.deepEqual(seated.tables, { count: 2, size: 6, types: ["a", "b"] });
+assert.equal(readTicketSettings({ tables: { count: 2, size: 6, types: [] } }, new Date("2027-02-01")).tables, null);
+const tt = [{ key: "a", label: "A", priceCzk: 400, capacity: null }, { key: "b", label: "B", priceCzk: 300, capacity: null }, { key: "c", label: "C", priceCzk: 200, capacity: null }];
+assert.deepEqual(remaining(tt, seated, { a: 5, b: 4, c: 50 }).perType, { a: 3, b: 3, c: null }); // 12 places, 9 sold, standing unlimited
+const v = validateOrder({ buyerName: "X", email: "x@y.cz", counts: { a: 2, b: 2 } }, { types: tt, settings: seated, sold: { a: 5, b: 4 } });
+assert.equal(v.ok, false); // 4 places at tables wanted, 3 left
 console.log("tickets ok");

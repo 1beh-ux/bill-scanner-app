@@ -22,7 +22,7 @@ import { guardianSlotValues } from "@/lib/field-resolver";
 import { guardianSlots as clampSlots } from "@/lib/org-features";
 import { inputOptions, readGuardianSettings } from "@/lib/guardian-fields";
 import { readPriceRules } from "@/lib/price-rules";
-import { itemsLine, scanTime, ticketTypes, type OrderItem } from "@/lib/tickets";
+import { itemsLine, scanTime, tablesLine, ticketTypes, type OrderItem } from "@/lib/tickets";
 import { ticketFieldVars } from "@/lib/ticket-fields";
 import { ticketFormFields } from "@/lib/ticket-fields-server";
 
@@ -61,6 +61,7 @@ const ORDER_COLUMNS: ExportColumn[] = [
   { key: "phone", label: "Telefon" },
   { key: "items", label: "Vstupenky" },
   { key: "count", label: "Počet" },
+  { key: "table", label: "Stůl" },
   { key: "totalCzk", label: "Celkem Kč" },
   { key: "vs", label: "VS" },
   { key: "status", label: "Stav" },
@@ -74,7 +75,7 @@ const ORDER_COLUMNS: ExportColumn[] = [
   { key: "source", label: "Odkud" },
   { key: "cancelledAt", label: "Zrušeno" },
   { key: "sendError", label: "Chyba odeslání" },
-].map((c) => ({ ...c, used: !["source", "cancelledAt", "sendError", "usedTimes", "reminderAt"].includes(c.key), group: "orders" }));
+].map((c) => ({ ...c, used: !["source", "cancelledAt", "sendError", "usedTimes", "reminderAt", "table"].includes(c.key), group: "orders" }));
 const ORDER_STATUS = { pending: "čeká na platbu", paid: "zaplaceno", cancelled: "zrušeno" } as const;
 const ORDER_VIA: Record<string, string> = { bank: "banka", manual: "ručně" };
 const ORDER_SOURCE: Record<string, string> = { public: "web", portal: "portál" };
@@ -221,7 +222,7 @@ export async function orderRowsFor(eventId: string, chosen: string[], headers: u
   const [cols, fields, orders] = await Promise.all([
     orderColumns(eventId).then((all) => pick(all, chosen)),
     ticketFormFields(eventId),
-    prisma.ticketOrder.findMany({ where: { eventId }, orderBy: { number: "asc" }, include: { tickets: { select: { seq: true, priceKey: true, usedAt: true }, orderBy: { seq: "asc" } } } }),
+    prisma.ticketOrder.findMany({ where: { eventId }, orderBy: { number: "asc" }, include: { tickets: { select: { seq: true, priceKey: true, usedAt: true, tableNo: true }, orderBy: { seq: "asc" } } } }),
   ]);
   const when = (d: Date | null) => (d ? scanTime(d) : "");
   return [
@@ -240,6 +241,7 @@ export async function orderRowsFor(eventId: string, chosen: string[], headers: u
           case "phone": return sheetText(o.phone ?? "");
           case "items": return sheetText(itemsLine(o.items as OrderItem[]));
           case "count": return o.tickets.length;
+          case "table": return tablesLine(o.tickets.map((t) => t.tableNo));
           case "totalCzk": return o.totalCzk;
           case "vs": return o.variableSymbol;
           case "status": return ORDER_STATUS[o.status];

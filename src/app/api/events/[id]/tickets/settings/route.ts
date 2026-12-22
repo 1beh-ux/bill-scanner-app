@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { saleReadiness } from "@/lib/tickets-server";
+import { fitTables, saleReadiness, seatUnseated } from "@/lib/tickets-server";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
@@ -73,6 +73,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const next = readTicketSettings({ ...current, organizerEmails: emails, organizerCopy: b.organizerCopy ?? current.organizerCopy }, event.startDate);
     if (typeof b.organizerEmails === "string" && next.organizerEmails.length !== emails.length) return NextResponse.json({ error: "bad_email" }, { status: 400 });
     await prisma.event.update({ where: { id }, data: { ticketSettings: next } });
+    return NextResponse.json(await view(id));
+  }
+
+  // Tables (2026-12-22): count × size, which price types are places at a table; null = no tables. Places that no
+  // longer fit lose their table (fitTables), then everyone still without one is seated (seatUnseated).
+  if (b.tables !== undefined) {
+    const current = readTicketSettings(event.ticketSettings, event.startDate);
+    const tables = readTicketSettings({ tables: b.tables }, event.startDate).tables;
+    if (b.tables !== null && !tables) return NextResponse.json({ error: "bad_tables" }, { status: 400 });
+    await prisma.event.update({ where: { id }, data: { ticketSettings: { ...current, tables } } });
+    await fitTables(id, tables);
+    if (tables) await seatUnseated(id);
     return NextResponse.json(await view(id));
   }
 

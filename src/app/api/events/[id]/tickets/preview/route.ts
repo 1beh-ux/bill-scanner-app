@@ -34,6 +34,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         order_items: "2× Vstupné",
         order_total: "600 Kč",
         ticket_count: "2",
+        table: "7",
         ticket_no: "1",
         ticket_code: formatTicketCode(code),
         price_type: "Vstupné",

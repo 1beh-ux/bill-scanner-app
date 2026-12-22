@@ -129,6 +129,8 @@ export default function TicketScanner({ api, t, initialCounts }: { api: string; 
               {result.buyerName} · {result.priceLabel} · {t("scan.ticketOf", { seq: String(result.seq), count: String(result.count) })} · {t("scan.order", { number: String(result.orderNumber) })}
             </p>
           )}
+          {/* Places at a table (2026-12-22): big, so the door can send people there. */}
+          {result.status === "valid" && result.table && <p className="mt-1 text-[28px] font-bold">{t("scan.table", { no: String(result.table) })}</p>}
           {result.status === "used" && (
             <p className="text-[16px]">
               {result.buyerName} · {result.priceLabel} · {t("scan.usedAt", { when: scanTime(result.usedAt) })}

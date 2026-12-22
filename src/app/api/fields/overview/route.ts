@@ -26,7 +26,7 @@ const TICKET_QUESTIONS = [
 ];
 const TICKET_VARIABLES: [string, string][] = [
   ["event_name", "Název akce"], ["event_date", "Termín akce"], ["event_place", "Místo"], ["buyer_name", "Jméno kupujícího"],
-  ["order_number", "Číslo objednávky"], ["order_items", "Objednané vstupenky"], ["order_total", "Celkem"], ["ticket_count", "Počet vstupenek"],
+  ["order_number", "Číslo objednávky"], ["order_items", "Objednané vstupenky"], ["order_total", "Celkem"], ["ticket_count", "Počet vstupenek"], ["table", "Číslo stolu"],
   ["variable_symbol", "Variabilní symbol"], ["payment_details", "Platební údaje"], ["payment_qr", "QR platba"],
   ["ticket_code", "Kód vstupenky"], ["ticket_no", "Číslo vstupenky"], ["price_type", "Druh vstupenky"], ["ticket_qr", "QR vstupenky"],
   ["sender_email", "E-mail odesílatele"], ["signature", "Podpis"], ["organization_name", "Název organizace"],

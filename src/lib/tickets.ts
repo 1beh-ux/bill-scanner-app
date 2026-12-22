@@ -26,7 +26,11 @@ export type TicketSettings = {
   // ("copy") or a short notification ("notice"); a key missing = no copy.
   organizerEmails: string[];
   organizerCopy: Record<string, "copy" | "notice">;
+  // Tables (2026-12-22): `count` numbered tables of `size` places; tickets of the price types in `types` are places at
+  // a table -- one shared pool of count × size, each such ticket gets a table number (seatOrder). null = no tables.
+  tables: TableSetup | null;
 };
+export type TableSetup = { count: number; size: number; types: string[] };
 
 // Public ticket form texts an event may reword (Nastavení akce -> Vstupenky -> Texty na webu), in screen order.
 export const TICKET_TEXT_KEYS = [
@@ -79,9 +83,44 @@ export function readTicketSettings(raw: unknown, eventStart: Date): TicketSettin
     cancelAfterDays: int(o.cancelAfterDays, 1, 90),
     organizerEmails: Array.isArray(o.organizerEmails) ? o.organizerEmails.filter((e): e is string => typeof e === "string" && /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(e)).slice(0, 20) : [],
     organizerCopy: Object.fromEntries(Object.entries(o.organizerCopy && typeof o.organizerCopy === "object" ? o.organizerCopy : {}).filter(([, v]) => v === "copy" || v === "notice")) as Record<string, "copy" | "notice">,
+    tables: readTables(o.tables),
     listColumns: Array.isArray(o.listColumns) ? o.listColumns.filter((k): k is string => typeof k === "string" && k.length <= 80).slice(0, 60) : null,
   };
 }
+
+function readTables(raw: unknown): TableSetup | null {
+  const o = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : null) as Record<string, unknown> | null;
+  const count = int(o?.count, 1, 500), size = int(o?.size, 1, 50);
+  const types = Array.isArray(o?.types) ? (o!.types as unknown[]).filter((k): k is string => typeof k === "string").slice(0, 50) : [];
+  return count && size && types.length ? { count, size, types } : null;
+}
+
+/**
+ * Table numbers for an order's n places, given the free places per table (1..count). Never splits an order that fits
+ * one table: the fullest table it still fits (so partly filled tables get completed and empty ones stay whole for
+ * groups); bigger orders take whole empty tables first, the rest the same way. null = not enough free places.
+ */
+export function seatOrder(free: Map<number, number>, n: number, size: number): number[] | null {
+  const left = new Map(free);
+  if ([...left.values()].reduce((a, b) => a + b, 0) < n) return null;
+  const out: number[] = [];
+  let rest = n;
+  const byNo = () => [...left.entries()].filter(([, f]) => f > 0).sort((a, b) => a[0] - b[0]);
+  while (rest > 0) {
+    const empty = rest >= size ? byNo().find(([, f]) => f === size) : undefined;
+    const fit = byNo().filter(([, f]) => f >= rest).sort((a, b) => a[1] - b[1] || a[0] - b[0])[0];
+    // Neither: the table with the most free places takes what it can.
+    const [no, f] = empty ?? fit ?? byNo().sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+    const take = Math.min(f, rest);
+    for (let i = 0; i < take; i++) out.push(no);
+    left.set(no, f - take);
+    rest -= take;
+  }
+  return out;
+}
+
+/** "7" or "7, 8": the tables of an order's tickets, in order, once each. */
+export const tablesLine = (nos: (number | null)[]) => [...new Set(nos.filter((x): x is number => x !== null))].sort((a, b) => a - b).join(", ");
 
 export const ticketTypes = (rules: PriceRules | null): TicketType[] =>
   (rules?.categories ?? []).map((c) => ({ key: c.key, label: c.label, priceCzk: c.priceCzk, capacity: c.capacity ?? null }));
@@ -94,9 +133,14 @@ export function remaining(types: TicketType[], settings: TicketSettings, sold: R
   const soldTotal = Object.values(sold).reduce((a, b) => a + b, 0);
   const total = settings.totalCapacity === null ? null : Math.max(0, settings.totalCapacity - soldTotal);
   const perType: Record<string, number | null> = {};
+  // Places at tables: one pool for every seated type.
+  const tbl = settings.tables;
+  const seatsLeft = tbl ? Math.max(0, tbl.count * tbl.size - tbl.types.reduce((a, k) => a + (sold[k] ?? 0), 0)) : null;
   for (const t of types) {
     const own = t.capacity === null ? null : Math.max(0, t.capacity - (sold[t.key] ?? 0));
-    perType[t.key] = own === null ? total : total === null ? own : Math.min(own, total);
+    let cap = own === null ? total : total === null ? own : Math.min(own, total);
+    if (seatsLeft !== null && tbl!.types.includes(t.key)) cap = cap === null ? seatsLeft : Math.min(cap, seatsLeft);
+    perType[t.key] = cap;
   }
   return { perType, total };
 }
@@ -136,6 +180,10 @@ export function validateOrder(
   else {
     const left = remaining(ctx.types, ctx.settings, ctx.sold);
     for (const i of items) if (left.perType[i.key] !== null && i.count > left.perType[i.key]!) errors.push(`sold_out.${i.key}`);
+    const tbl = ctx.settings.tables;
+    const seated = tbl ? items.filter((i) => tbl.types.includes(i.key)) : [];
+    const seatsLeft = tbl ? tbl.count * tbl.size - tbl.types.reduce((a, k) => a + (ctx.sold[k] ?? 0), 0) : 0;
+    if (seated.length > 1 && seated.reduce((a, i) => a + i.count, 0) > seatsLeft && !errors.some((e) => e.startsWith("sold_out"))) errors.push(`sold_out.${seated[0].key}`);
     if (left.total !== null && count > left.total && !errors.some((e) => e.startsWith("sold_out"))) errors.push("sold_out");
   }
   if (errors.length) return { ok: false, errors };
@@ -147,7 +195,7 @@ export const itemsLine = (items: OrderItem[]) => items.map((i) => `${i.count}× 
 
 /** What a scan answers. */
 export type ScanResult =
-  | { status: "valid"; buyerName: string; priceLabel: string; seq: number; count: number; orderNumber: number }
+  | { status: "valid"; buyerName: string; priceLabel: string; seq: number; count: number; orderNumber: number; table: number | null }
   | { status: "used"; usedAt: string; buyerName: string; priceLabel: string }
   | { status: "unpaid" | "cancelled"; buyerName: string }
   | { status: "unknown" };

@@ -3,15 +3,15 @@
 import { exportFolder } from "@/lib/drive-folders";
 import { prisma } from "@/lib/prisma";
 import { sheetText, upsertSheetByName } from "@/lib/drive";
-import { itemsLine, scanTime, type OrderItem } from "@/lib/tickets";
+import { itemsLine, scanTime, tablesLine, type OrderItem } from "@/lib/tickets";
 
 const STATUS = { pending: "čeká na platbu", paid: "zaplaceno", cancelled: "zrušeno" } as const;
 const when = (d: Date | null) => d?.toLocaleString("cs-CZ", { timeZone: "Europe/Prague" }) ?? "";
 
 export async function orderRows(eventId: string): Promise<(string | number)[][]> {
-  const orders = await prisma.ticketOrder.findMany({ where: { eventId }, orderBy: { number: "asc" }, include: { tickets: { select: { seq: true, usedAt: true }, orderBy: { seq: "asc" } } } });
+  const orders = await prisma.ticketOrder.findMany({ where: { eventId }, orderBy: { number: "asc" }, include: { tickets: { select: { seq: true, usedAt: true, tableNo: true }, orderBy: { seq: "asc" } } } });
   return [
-    ["Číslo", "Vytvořeno", "Jméno", "E-mail", "Telefon", "Vstupenky", "Počet", "Celkem Kč", "VS", "Stav", "Zaplaceno", "Odesláno", "U vchodu", "Čas vstupu", "Poznámka"],
+    ["Číslo", "Vytvořeno", "Jméno", "E-mail", "Telefon", "Vstupenky", "Počet", "Stůl", "Celkem Kč", "VS", "Stav", "Zaplaceno", "Odesláno", "U vchodu", "Čas vstupu", "Poznámka"],
     ...orders.map((o) => [
       o.number,
       when(o.createdAt),
@@ -20,6 +20,7 @@ export async function orderRows(eventId: string): Promise<(string | number)[][]>
       o.phone ?? "",
       itemsLine(o.items as OrderItem[]),
       o.tickets.length,
+      tablesLine(o.tickets.map((t) => t.tableNo)),
       o.totalCzk,
       o.variableSymbol,
       STATUS[o.status],
