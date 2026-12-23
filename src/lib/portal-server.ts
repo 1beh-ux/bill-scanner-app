@@ -37,7 +37,7 @@ import { memberFormFields, readAudience, validateSubmission } from "@/lib/public
 import { appliesTo, optionsFor, askedNow, askedLater, askedFields, askedMissing, checkAnswers, needsReviewTick, routeAnswers, type FieldLevel, type TemplateRule } from "@/lib/registration-fields";
 import { guardianExtra, readGuardianSettings } from "@/lib/guardian-fields";
 import { orderCap, remaining } from "@/lib/tickets";
-import { eventSaleSetup, soldCounts } from "@/lib/tickets-server";
+import { eventSaleSetup, publicTableInfo, soldCounts } from "@/lib/tickets-server";
 
 const loadChild = (token: string) => prisma.child.findUnique({ where: { portalToken: token }, include: { guardians: true } });
 export type PortalChild = NonNullable<Awaited<ReturnType<typeof loadChild>>>;
@@ -735,6 +735,7 @@ async function portalTicketEvents(scope: PortalScope) {
         maxPerOrder: orderCap(settings.maxPerOrder, left.total),
         texts: settings.texts,
         showLeft: settings.showLeft,
+        tables: await publicTableInfo(e.id, settings.tables),
         fields: await ticketFormFields(e.id),
         types: types.map((ty) => ({ key: ty.key, label: ty.label, priceCzk: ty.priceCzk, left: left.perType[ty.key] })),
         prefill: { buyerName: adult.name, email: adult.guardians[0]?.email ?? "", phone: adult.guardians[0]?.phone ?? "" },

@@ -10,7 +10,7 @@ import type { Event, TicketOrder, Ticket } from "@/generated/prisma";
 import { readPriceRules } from "@/lib/price-rules";
 import { itemsLine, orderVs, readTicketSettings, seatOrder, tablesLine, ticketTypes, validateOrder, type OrderItem, type ScanResult, type TableSetup } from "@/lib/tickets";
 import { resolveEmailTemplate, senderIdentity, substituteVariables } from "@/lib/email-template";
-import { TICKET_CANCEL_PURPOSE_KEY, TICKET_DOCUMENT_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_REMINDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
+import { TICKET_TABLE_PURPOSE_KEY, TICKET_CANCEL_PURPOSE_KEY, TICKET_DOCUMENT_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_REMINDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
 import { eventSender } from "@/lib/auto-accept";
 import { sendEmailWithOptionalAttachment } from "@/lib/mail";
 import { templateFiles } from "@/lib/email-files";
@@ -61,7 +61,7 @@ export async function seatUnseated(eventId: string): Promise<number> {
     let seated = 0;
     for (const orderId of [...new Set(waiting.map((w) => w.orderId))]) {
       const ids = waiting.filter((w) => w.orderId === orderId).map((w) => w.id);
-      const seats = seatOrder(free, ids.length, tbl.size);
+      const seats = seatOrder(free, ids.length, tbl.size, tbl.own);
       if (!seats) continue;
       for (const [i, id] of ids.entries()) await tx.ticket.update({ where: { id }, data: { tableNo: seats[i] } });
       for (const no of seats) free.set(no, free.get(no)! - 1);
@@ -109,6 +109,21 @@ export async function fitTables(eventId: string, tbl: TableSetup | null): Promis
   }
 }
 
+/** What the ticket form says about tables: their size, the own-table limit and how many are taken / still empty. */
+export async function publicTableInfo(eventId: string, tbl: TableSetup | null) {
+  if (!tbl) return null;
+  const free = [...(await tableFree(eventId, tbl)).values()];
+  return { size: tbl.size, own: tbl.own, types: tbl.types, taken: free.filter((f) => f < tbl.size).length, empty: free.filter((f) => f === tbl.size).length };
+}
+
+/** "Poslat čísla stolů" (Stoly page): the table e-mail to every paid order with a table. Returns sent / failed. */
+export async function sendTableMails(eventId: string): Promise<{ sent: number; failed: number }> {
+  const orders = await prisma.ticketOrder.findMany({ where: { eventId, status: "paid", tickets: { some: { tableNo: { not: null } } } }, select: { id: true }, orderBy: { number: "asc" } });
+  let sent = 0;
+  for (const o of orders) if (await sendOrderMail(o.id, TICKET_TABLE_PURPOSE_KEY)) sent++;
+  return { sent, failed: orders.length - sent };
+}
+
 export function eventSaleSetup(event: Pick<Event, "priceRules" | "ticketSettings" | "startDate">) {
   return { types: ticketTypes(readPriceRules(event.priceRules)), settings: readTicketSettings(event.ticketSettings, event.startDate) };
 }
@@ -140,7 +155,7 @@ export async function createTicketOrder(event: Event, body: unknown, source: "pu
     // Places at tables get their table right away (unpaid orders hold them; cancelling frees them).
     const tbl = settings.tables;
     const seatedCount = tbl ? items.filter((i) => tbl.types.includes(i.key)).reduce((a, i) => a + i.count, 0) : 0;
-    const seats = tbl && seatedCount ? (seatOrder(await tableFree(event.id, tbl, tx), seatedCount, tbl.size) ?? []) : [];
+    const seats = tbl && seatedCount ? (seatOrder(await tableFree(event.id, tbl, tx), seatedCount, tbl.size, tbl.own) ?? []) : [];
     let seat = 0;
     const order = await tx.ticketOrder.create({
       data: {

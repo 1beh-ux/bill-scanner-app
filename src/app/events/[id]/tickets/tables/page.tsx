@@ -18,6 +18,7 @@ export default function TablesPage({ params }: { params: Promise<{ id: string }>
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   // The order being moved: its id, picked by clicking it.
   const [moving, setMoving] = useState<Seat | null>(null);
 
@@ -31,12 +32,20 @@ export default function TablesPage({ params }: { params: Promise<{ id: string }>
   async function post(body: object) {
     setBusy(true);
     setError(null);
+    setNotice(null);
     const r = await fetch(`/api/events/${id}/tickets/tables`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
     setBusy(false);
     if (!r?.ok) return setError(t(d.error === "no_room" ? "ticketTables.noRoom" : "ticketTables.failed"));
     setView(d);
     setMoving(null);
+    if (typeof d.sent === "number") setNotice(t("ticketTables.sentResult", { sent: String(d.sent), failed: String(d.failed) }));
+  }
+
+  function sendAll() {
+    const paid = new Set(view!.tables!.list.flatMap((x) => x.orders.filter((o) => o.paid).map((o) => o.orderId))).size;
+    if (!paid) return setError(t("ticketTables.nobodyToSend"));
+    if (confirm(t("ticketTables.confirmSend", { n: String(paid) }))) post({ action: "send" });
   }
 
   if (!view) return <div className="p-8 text-[14px] text-ink-secondary">{t("common.loading")}</div>;
@@ -79,12 +88,14 @@ export default function TablesPage({ params }: { params: Promise<{ id: string }>
         </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={() => post({ action: "seat" })} disabled={busy || !view.unseated.length} className={btn}>{t("ticketTables.autoSeat")}</button>
+          <button onClick={sendAll} disabled={busy} className={btn}>{t("ticketTables.send")}</button>
           <button onClick={() => window.print()} className={btn}>{t("ticketTables.print")}</button>
         </div>
       </div>
       <h1 className="mb-3 hidden text-[20px] font-semibold print:block">{t("ticketTables.title")}</h1>
 
       {error && <p className="mb-3 text-[13px] text-red-600 print:hidden">{error}</p>}
+      {notice && <p className="mb-3 text-[13px] text-pine print:hidden">{notice}</p>}
       {moving && <p className="mb-3 rounded-lg bg-ember/10 px-3 py-2 text-[13px] text-ink print:hidden">{t("ticketTables.moveHint", { order: `#${moving.number} ${moving.buyerName}`, n: String(moving.places) })}</p>}
 
       {view.unseated.length > 0 && (

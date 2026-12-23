@@ -69,10 +69,14 @@ assert.deepEqual(seatOrder(tables([3, 3]), 4, 6), [1, 1, 1, 2]); // split only w
 assert.equal(seatOrder(tables([1, 1]), 3, 6), null); // not enough places
 assert.equal(tablesLine([8, null, 7, 8]), "7, 8");
 const seated = readTicketSettings({ tables: { count: 2, size: 6, types: ["a", "b"] } }, new Date("2027-02-01"));
-assert.deepEqual(seated.tables, { count: 2, size: 6, types: ["a", "b"] });
+assert.deepEqual(seated.tables, { count: 2, size: 6, types: ["a", "b"], own: null });
 assert.equal(readTicketSettings({ tables: { count: 2, size: 6, types: [] } }, new Date("2027-02-01")).tables, null);
 const tt = [{ key: "a", label: "A", priceCzk: 400, capacity: null }, { key: "b", label: "B", priceCzk: 300, capacity: null }, { key: "c", label: "C", priceCzk: 200, capacity: null }];
 assert.deepEqual(remaining(tt, seated, { a: 5, b: 4, c: 50 }).perType, { a: 3, b: 3, c: null }); // 12 places, 9 sold, standing unlimited
 const v = validateOrder({ buyerName: "X", email: "x@y.cz", counts: { a: 2, b: 2 } }, { types: tt, settings: seated, sold: { a: 5, b: 4 } });
 assert.equal(v.ok, false); // 4 places at tables wanted, 3 left
+assert.deepEqual(seatOrder(tables([4, 6, 6]), 2, 6, 3), [2, 2]); // own table while fewer than 3 are taken
+assert.deepEqual(seatOrder(tables([4, 4, 4, 6]), 2, 6, 3), [1, 1]); // 3 taken: merged
+assert.deepEqual(seatOrder(tables([5, 5]), 2, 6, 5), [1, 1]); // no empty table left: merged anyway
+assert.equal(readTicketSettings({ tables: { count: 20, size: 6, types: ["a"], own: 15 } }, new Date("2027-02-01")).tables?.own, 15);
 console.log("tickets ok");

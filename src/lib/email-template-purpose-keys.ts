@@ -51,4 +51,6 @@ export const TICKET_CANCEL_PURPOSE_KEY = "ticket_cancel";
 // Unpaid order reminder (2026-12-18), sent once N days after ordering (src/lib/tickets-server.ts sweepUnpaidOrders).
 export const TICKET_REMINDER_PURPOSE_KEY = "ticket_reminder";
 export const TICKET_DOCUMENT_PURPOSE_KEY = "ticket_document";
+// Table numbers before the event (2026-12-23), sent by hand from Vstupenky → Stoly to paid orders with a table.
+export const TICKET_TABLE_PURPOSE_KEY = "ticket_table";
 export const isTicketPurpose = (purposeKey: string) => purposeKey.startsWith("ticket_");

@@ -33,7 +33,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import HelpLink from "@/components/HelpLink";
 import TicketSettings from "@/components/tickets/TicketSettings";
 import EventFieldsSummary from "@/components/fields/EventFieldsSummary";
-import { TICKET_CANCEL_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_REMINDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
+import { TICKET_CANCEL_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_REMINDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY, TICKET_TABLE_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
 import { grantableModules, moduleChanges, PEOPLE_PARTS, sendsMail } from "@/lib/module-kinds";
 
 type EventDetail = {
@@ -657,6 +657,7 @@ export default function EventDetailPage({
             [TICKET_REMINDER_PURPOSE_KEY, "tplReminder"],
             [TICKET_SEND_PURPOSE_KEY, "tplSend"],
             [TICKET_CANCEL_PURPOSE_KEY, "tplCancel"],
+            [TICKET_TABLE_PURPOSE_KEY, "tplTable"],
           ] as const).map(([key, label]) =>
             item("komunikace", "tickets", key, t(`ticketSettings.${label}Short`), <EmailTemplateAdmin scope="event" eventId={id} purposeKey={key} label={t(`ticketSettings.${label}`)} />, {
               note: emailUsage?.own.includes(key) ? `● ${t("emailMenu.noteOwn")}` : undefined,

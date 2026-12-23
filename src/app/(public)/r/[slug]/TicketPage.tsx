@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { MarkdownText } from "@/components/registration/Markdown";
 import { OrgFooter, OrgName, type PublicOrg } from "@/components/registration/OrgBrand";
 import ThemeToggle from "@/components/registration/ThemeToggle";
-import TicketForm, { type SaleType } from "@/components/tickets/TicketForm";
+import TicketForm, { type SaleType, type TableInfo } from "@/components/tickets/TicketForm";
 import type { TicketField } from "@/lib/ticket-fields";
 import { withTicketTexts } from "@/lib/tickets";
 
@@ -18,6 +18,7 @@ export default function TicketPage({
   maxPerOrder,
   texts,
   showLeft,
+  tables,
   fields,
   org,
   embed,
@@ -29,6 +30,7 @@ export default function TicketPage({
   maxPerOrder: number;
   texts: Record<string, string>;
   showLeft: boolean;
+  tables?: TableInfo | null;
   fields?: TicketField[];
   org: PublicOrg;
   embed: boolean;
@@ -61,7 +63,7 @@ export default function TicketPage({
         </>
       )}
       {event.landingContent && <MarkdownText text={event.landingContent} className="mb-6 rounded-lg border border-mist bg-paper p-4 text-[15px] leading-relaxed text-ink" />}
-      <TicketForm fields={fields} types={types} maxPerOrder={maxPerOrder} submitUrl={`/api/public/r/${slug}/tickets`} embed={embed} showLeft={showLeft} t={t} />
+      <TicketForm fields={fields} types={types} maxPerOrder={maxPerOrder} submitUrl={`/api/public/r/${slug}/tickets`} embed={embed} showLeft={showLeft} tables={tables} t={t} />
       <OrgFooter org={org} label={t("portal.contact")} />
     </div>
   );

@@ -18,6 +18,7 @@ import {
   TICKET_SEND_PURPOSE_KEY,
   TICKET_CANCEL_PURPOSE_KEY,
   TICKET_REMINDER_PURPOSE_KEY,
+  TICKET_TABLE_PURPOSE_KEY,
   TICKET_DOCUMENT_PURPOSE_KEY,
   isCustomPurpose,
   isTicketPurpose,
@@ -64,6 +65,17 @@ QR kód pro platbu z mobilní aplikace banky je v příloze. Jakmile platba dora
 platba za objednávku č. {{order_number}} dorazila, děkujeme. V příloze posíláme vstupenky ({{ticket_count}}) – každá strana PDF je jedna vstupenka s vlastním QR kódem. Ukažte je u vchodu vytištěné nebo v telefonu; každý kód platí pro jeden vstup.
 
 {{event_name}}, {{event_date}}, {{event_place}}
+
+Těšíme se na vás.
+{{signature}}`,
+  },
+  [TICKET_TABLE_PURPOSE_KEY]: {
+    subject: "Váš stůl – {{event_name}}",
+    body: `Dobrý den,
+
+posíláme konečné rozsazení na {{event_name}} ({{event_date}}, {{event_place}}): vaše místa k objednávce č. {{order_number}} ({{order_items}}) jsou u stolu č. **{{table}}**.
+
+Pokud se číslo liší od toho na vstupence, platí to v tomto e-mailu. Čísla najdete i přímo na stolech.
 
 Těšíme se na vás.
 {{signature}}`,

@@ -30,11 +30,13 @@ export type TicketSettings = {
   // a table -- one shared pool of count × size, each such ticket gets a table number (seatOrder). null = no tables.
   tables: TableSetup | null;
 };
-export type TableSetup = { count: number; size: number; types: string[] };
+// own: smaller groups get a table of their own while fewer than `own` tables are taken, then they are seated
+// together with others (null = together right away).
+export type TableSetup = { count: number; size: number; types: string[]; own: number | null };
 
 // Public ticket form texts an event may reword (Nastavení akce -> Vstupenky -> Texty na webu), in screen order.
 export const TICKET_TEXT_KEYS = [
-  "kicker", "salesUntil", "ticketsTitle", "total", "maxHint", "name", "email", "phone", "note", "submit", "soldOut", "notReady",
+  "kicker", "salesUntil", "ticketsTitle", "total", "maxHint", "name", "email", "phone", "note", "submit", "soldOut", "notReady", "tablesInfo", "tablesInfoShared",
   "doneTitle", "payHint", "emailHint", "checkPayment", "checkHint", "paidNow", "doneFree",
 ] as const;
 export const TICKET_TEXT_MAX = 1000;
@@ -92,16 +94,22 @@ function readTables(raw: unknown): TableSetup | null {
   const o = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : null) as Record<string, unknown> | null;
   const count = int(o?.count, 1, 500), size = int(o?.size, 1, 50);
   const types = Array.isArray(o?.types) ? (o!.types as unknown[]).filter((k): k is string => typeof k === "string").slice(0, 50) : [];
-  return count && size && types.length ? { count, size, types } : null;
+  return count && size && types.length ? { count, size, types, own: int(o?.own, 1, count) } : null;
 }
 
 /**
  * Table numbers for an order's n places, given the free places per table (1..count). Never splits an order that fits
- * one table: the fullest table it still fits (so partly filled tables get completed and empty ones stay whole for
- * groups); bigger orders take whole empty tables first, the rest the same way. null = not enough free places.
+ * one table. Bigger orders take whole empty tables first. A smaller group gets an empty table of its own while fewer
+ * than `own` tables are taken; otherwise the fullest table it still fits (so partly filled tables get completed and
+ * empty ones stay whole for groups). null = not enough free places.
  */
-export function seatOrder(free: Map<number, number>, n: number, size: number): number[] | null {
+export function seatOrder(free: Map<number, number>, n: number, size: number, own: number | null = null): number[] | null {
   const left = new Map(free);
+  const taken = [...left.values()].filter((f) => f < size).length;
+  if (n < size && own !== null && taken < own) {
+    const empty = [...left.entries()].filter(([, f]) => f === size).sort((a, b) => a[0] - b[0])[0];
+    if (empty) return Array(n).fill(empty[0]);
+  }
   if ([...left.values()].reduce((a, b) => a + b, 0) < n) return null;
   const out: number[] = [];
   let rest = n;

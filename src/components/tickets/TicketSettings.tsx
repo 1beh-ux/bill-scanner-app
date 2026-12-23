@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import EmailTemplateAdmin from "@/components/health/EmailTemplateAdmin";
 import { CHECK_INTERVALS_MIN } from "@/lib/bank/check-schedule";
 import { MAX_PER_ORDER_LIMIT, TICKET_TEXT_KEYS, TICKET_TEXT_MAX, orderVs, type TicketSettings as Settings, type TicketType } from "@/lib/tickets";
-import { TICKET_CANCEL_PURPOSE_KEY, TICKET_DOCUMENT_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_REMINDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
+import { TICKET_TABLE_PURPOSE_KEY, TICKET_CANCEL_PURPOSE_KEY, TICKET_DOCUMENT_PURPOSE_KEY, TICKET_ORDER_PURPOSE_KEY, TICKET_REMINDER_PURPOSE_KEY, TICKET_SEND_PURPOSE_KEY } from "@/lib/email-template-purpose-keys";
 
 // Nastavení akce -> Vstupenky (public events, docs/public-event-tickets-spec.md): price types with
 // limits, order limits, VS, sales end, payment account + Fio check, the portal, the door link.
@@ -63,7 +63,7 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "types" }: 
   }, [eventId, part]);
   const [organizerCopy, setOrganizerCopy] = useState<Record<string, "copy" | "notice">>({});
   // Stoly (2026-12-22): on/off, count, places per table, which types are places at a table.
-  const [tables, setTables] = useState({ on: false, count: "20", size: "6", types: [] as string[] });
+  const [tables, setTables] = useState({ on: false, count: "20", size: "6", own: "", types: [] as string[] });
 
   function apply(v: View) {
     setView(v);
@@ -72,7 +72,7 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "types" }: 
     setOrganizerEmails(v.settings.organizerEmails.join(", "));
     setOrganizerCopy(v.settings.organizerCopy);
     const tb = v.settings.tables;
-    setTables(tb ? { on: true, count: String(tb.count), size: String(tb.size), types: tb.types } : { on: false, count: "20", size: "6", types: [] });
+    setTables(tb ? { on: true, count: String(tb.count), size: String(tb.size), own: tb.own ? String(tb.own) : "", types: tb.types } : { on: false, count: "20", size: "6", own: "", types: [] });
     setDocLink(v.settings.docTemplate ? `https://drive.google.com/open?id=${v.settings.docTemplate}` : "");
     setRows(v.types.length ? v.types.map((x) => ({ key: x.key, label: x.label, priceCzk: String(x.priceCzk), capacity: x.capacity ? String(x.capacity) : "" })) : [{ key: "", label: t("ticketSettings.defaultType"), priceCzk: "", capacity: "" }]);
     setForm({
@@ -172,7 +172,7 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "types" }: 
           <h3 className={h3}>{t("ticketSettings.textsTitle")}</h3>
           <p className="-mt-1 text-[12px] text-ink-secondary">{t("ticketSettings.textsHint")}</p>
           {TICKET_TEXT_KEYS.map((k, i) => {
-            const long = ["payHint", "emailHint", "checkHint", "paidNow", "doneFree", "soldOut", "notReady"].includes(k);
+            const long = ["payHint", "emailHint", "checkHint", "paidNow", "doneFree", "soldOut", "notReady", "tablesInfo", "tablesInfoShared"].includes(k);
             const props = {
               value: texts[k] ?? "",
               onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setTexts((x) => ({ ...x, [k]: e.target.value })),
@@ -395,7 +395,7 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "types" }: 
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        patch({ tables: tables.on ? { count: Number(tables.count), size: Number(tables.size), types: tables.types } : null });
+        patch({ tables: tables.on ? { count: Number(tables.count), size: Number(tables.size), own: tables.own ? Number(tables.own) : null, types: tables.types } : null });
       }}
       className="flex max-w-3xl flex-col gap-3"
     >
@@ -415,6 +415,11 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "types" }: 
             <label className={label}>
               {t("ticketTables.size")}
               <input type="number" min={1} max={50} value={tables.size} onChange={(e) => setTables({ ...tables, size: e.target.value })} disabled={!isAdmin} className={inputClass + " mt-1"} />
+            </label>
+            <label className={label + " sm:col-span-2"}>
+              {t("ticketTables.own")}
+              <input type="number" min={1} max={Number(tables.count) || 500} value={tables.own} onChange={(e) => setTables({ ...tables, own: e.target.value })} disabled={!isAdmin} placeholder="—" className={inputClass + " mt-1 sm:w-40"} />
+              <span className="mt-1 block text-[12px]">{t("ticketTables.ownHint", { size: tables.size || "6" })}</span>
             </label>
           </div>
           <fieldset className="flex flex-col gap-1">
@@ -450,6 +455,7 @@ export default function TicketSettings({ eventId, isAdmin, t, part = "types" }: 
           [TICKET_REMINDER_PURPOSE_KEY, "tplReminderShort"],
           [TICKET_SEND_PURPOSE_KEY, "tplSendShort"],
           [TICKET_CANCEL_PURPOSE_KEY, "tplCancelShort"],
+          [TICKET_TABLE_PURPOSE_KEY, "tplTableShort"],
         ] as const).map(([key, l]) => (
           <label key={key} className="flex flex-wrap items-center gap-2 text-[14px] text-ink">
             <span className="w-56">{t(`ticketSettings.${l}`)}</span>

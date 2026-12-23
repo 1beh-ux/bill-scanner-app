@@ -3,10 +3,10 @@ import { getCurrentUser } from "@/lib/auth";
 import { requireModuleAccess } from "@/lib/module-access";
 import { prisma } from "@/lib/prisma";
 import { readTicketSettings } from "@/lib/tickets";
-import { moveOrderToTable, seatUnseated } from "@/lib/tickets-server";
+import { moveOrderToTable, seatUnseated, sendTableMails } from "@/lib/tickets-server";
 
 // Vstupenky → Stoly (2026-12-22): every table with the orders sitting there, and the orders with places at tables
-// but no table yet. POST: { action: "seat" } seats them all, { action: "move", orderId, table } moves one order.
+// but no table yet. POST: { action: "send" } e-mails the table numbers, { action: "seat" } seats them all, { action: "move", orderId, table } moves one order.
 // Anyone with Vstupenky; the tables themselves are set up in Nastavení akce (admins).
 async function view(eventId: string) {
   const e = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { ticketSettings: true, startDate: true } });
@@ -50,6 +50,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const denied = await guard(id);
   if (denied) return denied;
   const b = (await req.json().catch(() => ({}))) as { action?: unknown; orderId?: unknown; table?: unknown };
+  // "Poslat čísla stolů": the table e-mail to every paid order with a table.
+  if (b.action === "send") return NextResponse.json({ ...(await view(id)), ...(await sendTableMails(id)) });
   if (b.action === "seat") {
     await seatUnseated(id);
     return NextResponse.json(await view(id));

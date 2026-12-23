@@ -14,6 +14,8 @@ import { withTicketTexts } from "@/lib/tickets";
 // The server validates everything again (src/lib/tickets.ts validateOrder).
 type T = (key: string, vars?: Record<string, string>) => string;
 export type SaleType = { key: string; label: string; priceCzk: number; left: number | null };
+// Places at tables (2026-12-23): table size, the own-table limit, which types; tables taken / still empty right now.
+export type TableInfo = { size: number; own: number | null; types: string[]; taken: number; empty: number };
 type Confirmation = { number: number; totalCzk: number; variableSymbol: string; account: string | null; qr: string | null; statusToken: string | null; paid: boolean; mailSent?: boolean };
 
 const btnPrimary = "rounded-lg bg-ember px-4 py-2.5 text-[15px] font-medium text-white hover:bg-ember-hover disabled:opacity-50";
@@ -34,6 +36,7 @@ export default function TicketForm({
   texts,
   showLeft = true,
   fields = [],
+  tables,
   t: tBase,
 }: {
   types: SaleType[];
@@ -49,6 +52,7 @@ export default function TicketForm({
   showLeft?: boolean;
   // The event's own fields (Pole), asked once per order; answers stay with the order.
   fields?: TicketField[];
+  tables?: TableInfo | null;
   t: T;
 }) {
   const t = withTicketTexts(tBase, texts);
@@ -190,6 +194,7 @@ export default function TicketForm({
             </div>
           );
         })}
+        {tables && types.some((ty) => tables.types.includes(ty.key)) && <TablesNote tables={tables} counts={counts} t={t} />}
         <p className="text-[15px] font-semibold text-ink">{t("ticketForm.total", { total: String(total) })}</p>
         <p className="text-[12px] text-ink-secondary">{t(`ticketForm.maxHint.${pluralForm(maxPerOrder, "cs")}`, { max: String(maxPerOrder) })}</p>
       </section>
@@ -233,5 +238,22 @@ export default function TicketForm({
         {busy ? t("ticketForm.sending") : t("ticketForm.submit", { total: String(total) })}
       </button>
     </form>
+  );
+}
+
+/**
+ * How places at tables are given out (the rules, editable in Texty na webu) and, once places are picked, what this
+ * order gets -- the same rule as seatOrder in src/lib/tickets.ts, from the tables taken right now.
+ */
+function TablesNote({ tables, counts, t }: { tables: TableInfo; counts: Record<string, number>; t: T }) {
+  const n = tables.types.reduce((a, k) => a + (counts[k] ?? 0), 0);
+  const vars = { size: String(tables.size), own: String(tables.own ?? "") };
+  const ownTable = n >= tables.size || (tables.own !== null && tables.taken < tables.own && tables.empty > 0);
+  const line = !n ? null : n > tables.size && n % tables.size ? "ticketForm.tableBig" : ownTable ? "ticketForm.tableOwn" : "ticketForm.tableShared";
+  return (
+    <div className="rounded-lg bg-paper-2 p-3 text-[13.5px] leading-relaxed text-ink">
+      <p className="whitespace-pre-line">{t(tables.own ? "ticketForm.tablesInfo" : "ticketForm.tablesInfoShared", vars)}</p>
+      {line && <p className="mt-2 font-medium" aria-live="polite">{t(line, vars)}</p>}
+    </div>
   );
 }

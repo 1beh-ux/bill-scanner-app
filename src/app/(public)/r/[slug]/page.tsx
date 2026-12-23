@@ -13,7 +13,7 @@ import { readAudience } from "@/lib/public-registration";
 import PublicForm from "./PublicForm";
 import TicketPage from "./TicketPage";
 import { orderCap, remaining } from "@/lib/tickets";
-import { eventSaleSetup, soldCounts } from "@/lib/tickets-server";
+import { eventSaleSetup, publicTableInfo, soldCounts } from "@/lib/tickets-server";
 import { withPublicTexts } from "@/lib/public-texts";
 
 // Public registration page (docs/registration-slice3-spec.md D) -- outside the
@@ -57,11 +57,12 @@ export default async function PublicRegistrationPage({ params, searchParams }: {
   // Veřejná akce: the ticket form instead of the family registration (docs/public-event-tickets-spec.md).
   if (event.kind === "public_event") {
     const { types, settings } = eventSaleSetup(event);
-    const [rows, org, sold, fields] = await Promise.all([
+    const [rows, org, sold, fields, tables] = await Promise.all([
       prisma.translation.findMany({ where: { OR: [{ key: { startsWith: "ticketForm." } }, { key: { startsWith: "portal." } }] }, select: { key: true, cs: true } }),
       publicOrg(event.organizationId),
       soldCounts(event.id),
       ticketFormFields(event.id),
+      publicTableInfo(event.id, settings.tables),
     ]);
     const left = remaining(types, settings, sold);
     return (
@@ -73,6 +74,7 @@ export default async function PublicRegistrationPage({ params, searchParams }: {
           maxPerOrder={orderCap(settings.maxPerOrder, left.total)}
           texts={settings.texts}
           showLeft={settings.showLeft}
+          tables={tables}
           fields={fields}
           org={{ ...org, contactEmail: event.publicContactEmail ?? org.contactEmail }}
           embed={embed}

@@ -9,6 +9,19 @@ const each = (prefix: string, items: [string, string, string][]) => items.map(([
 
 const rows: Row[] = [
   // Tables (2026-12-22).
+  r("ticketForm.tablesInfo", "Místa u stolů: stoly jsou po {size} místech. Plná skupina dostane vlastní stůl; vlastní stůl dostanou i menší skupiny, dokud není obsazeno {own} stolů – potom je přisadíme k dalším hostům. Kdo objednává společně, sedí u jednoho stolu. Chcete-li sedět s někým, kdo objednává zvlášť, napište to do poznámky a posadíme vás k sobě. Číslo stolu vám pošleme e-mailem.", "Places at tables: tables seat {size}. A full group gets its own table; smaller groups get one too until {own} tables are taken – after that we seat them with other guests. People ordering together sit at one table. Want to sit with someone ordering separately? Say so in the note and we'll seat you together. We'll e-mail you your table number."),
+  r("ticketForm.tablesInfoShared", "Místa u stolů: stoly jsou po {size} místech. Plná skupina dostane vlastní stůl, menší skupiny přisadíme k dalším hostům. Kdo objednává společně, sedí u jednoho stolu. Chcete-li sedět s někým, kdo objednává zvlášť, napište to do poznámky a posadíme vás k sobě. Číslo stolu vám pošleme e-mailem.", "Places at tables: tables seat {size}. A full group gets its own table, smaller groups sit with other guests. People ordering together sit at one table. Want to sit with someone ordering separately? Say so in the note and we'll seat you together. We'll e-mail you your table number."),
+  r("ticketForm.tableOwn", "Vaše skupina dostane vlastní stůl.", "Your group gets its own table."),
+  r("ticketForm.tableShared", "Vaše místa budou u stolu s dalšími hosty.", "Your places will be at a table with other guests."),
+  r("ticketForm.tableBig", "Dostanete celé stoly, zbylá místa budou u stolu s dalšími hosty.", "You get whole tables; the remaining places will be at a table with other guests."),
+  r("ticketTables.own", "Vlastní stůl i pro menší skupiny – do obsazení kolika stolů", "Own table for smaller groups too – until how many tables are taken"),
+  r("ticketTables.ownHint", "Např. 15 z 20: dokud je obsazeno méně než 15 stolů, dostane každá objednávka vlastní stůl; potom se menší skupiny přisazují a zbylé stoly zůstanou pro plné skupiny po {size}. Prázdné = menší skupiny se přisazují hned.", "E.g. 15 of 20: while fewer than 15 tables are taken, every order gets its own table; after that smaller groups are seated together and the rest stay for full groups of {size}. Empty = smaller groups are seated together right away."),
+  r("ticketTables.send", "Poslat čísla stolů", "Send table numbers"),
+  r("ticketTables.confirmSend", "Poslat e-mail s číslem stolu {n} zaplaceným objednávkám? Text upravíte v Nastavení akce → Komunikace → Číslo stolu.", "Send the table number e-mail to {n} paid orders? Edit its text in Event settings → Communication → Table number."),
+  r("ticketTables.sentResult", "Odesláno {sent}, nepovedlo se {failed}.", "Sent {sent}, failed {failed}."),
+  r("ticketTables.nobodyToSend", "Zatím není žádná zaplacená objednávka u stolu.", "No paid order has a table yet."),
+  r("ticketSettings.tplTable", "E-mail s číslem stolu (posíláte ze stránky Stoly)", "Table number e-mail (sent from the Tables page)"),
+  r("ticketSettings.tplTableShort", "Číslo stolu", "Table number"),
   r("tickets.colTable", "Stůl", "Table"),
   r("tickets.navTables", "Stoly", "Tables"),
   r("scan.table", "Stůl {no}", "Table {no}"),
